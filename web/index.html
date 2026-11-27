@@ -1,0 +1,241 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Reverie</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="topbar" id="topbar">
+  <div class="brand"><span class="logo">◐</span> Reverie <small class="powered">powered by WanGP</small></div>
+  <nav class="tabs">
+    <button data-view="create" class="active">Create</button>
+    <button data-view="chat">Chat</button>
+    <button data-view="models">Models</button>
+    <button data-view="gallery">Gallery</button>
+  </nav>
+  <div class="status" id="status">connecting…</div>
+</header>
+
+<main>
+  <!-- ============================== CREATE ============================== -->
+  <section id="view-create" class="view active">
+    <aside class="panel">
+      <div class="steps">
+        <button class="step active" data-step="image"><b>1</b> Image</button>
+        <button class="step" data-step="video"><b>2</b> Animate</button>
+      </div>
+
+      <!-- Step 1: image -->
+      <form id="image-form" class="stepbody" data-step="image">
+        <label>Model
+          <select id="img-model"></select>
+        </label>
+        <p class="hint" id="img-model-hint"></p>
+
+        <label>Prompt
+          <textarea id="img-prompt" rows="5" placeholder="A lighthouse on a cliff at dusk, cinematic, volumetric fog…" required></textarea>
+        </label>
+        <label id="img-neg-wrap" class="hidden">Negative prompt
+          <textarea id="img-neg" rows="2" placeholder="blurry, low quality"></textarea>
+        </label>
+
+        <div id="ref-wrap" class="hidden">
+          <span class="lbl">Reference image <small>(optional, for edits)</small></span>
+          <div class="drop" id="ref-drop">
+            <span id="ref-empty">Drop an image, click to upload, or use ⧉ on a result</span>
+            <img id="ref-img" class="hidden" alt="">
+            <button type="button" id="ref-clear" class="x hidden" title="Remove">×</button>
+          </div>
+          <p class="hint" id="ref-hint"></p>
+          <input type="file" id="ref-file" accept="image/*" hidden>
+        </div>
+
+        <label class="check enh"><input type="checkbox" id="img-enhance"> Enhance prompt with the LLM</label>
+        <p class="hint enh-hint hidden"></p>
+
+        <span class="lbl">Aspect</span>
+        <div class="chips" id="aspects"></div>
+
+        <label>Images <output id="count-out">2</output>
+          <input type="range" id="img-count" min="1" max="4" value="2">
+        </label>
+
+        <details>
+          <summary>Advanced</summary>
+          <div class="grid2">
+            <label>Steps <input type="number" id="img-steps" min="1" max="150" placeholder="auto"></label>
+            <label>CFG / guidance <input type="number" id="img-cfg" step="0.1" min="0" max="30" placeholder="auto"></label>
+            <label>Seed <input type="number" id="img-seed" placeholder="random"></label>
+          </div>
+          <div id="lora-wrap">
+            <span class="lbl">LoRAs</span>
+            <div id="lora-list"></div>
+            <button type="button" class="ghost small" id="lora-add">+ Add LoRA</button>
+          </div>
+        </details>
+
+        <button class="primary" type="submit" id="img-go">Generate</button>
+      </form>
+
+      <!-- Step 2: video -->
+      <form id="video-form" class="stepbody hidden" data-step="video">
+        <span class="lbl">Source image</span>
+        <div class="drop" id="src-drop">
+          <span id="src-empty">Pick ▶ on an image result, or drop / click to upload</span>
+          <img id="src-img" class="hidden" alt="">
+        </div>
+        <input type="file" id="src-file" accept="image/*" hidden>
+
+        <label>Video model
+          <select id="vid-model"></select>
+        </label>
+        <p class="hint" id="vid-model-hint"></p>
+
+        <label>Motion prompt
+          <textarea id="vid-prompt" rows="4" placeholder="Slow dolly-in, waves crash below, fog drifts across the frame" required></textarea>
+        </label>
+        <label>Negative prompt <small>(optional)</small>
+          <textarea id="vid-neg" rows="2" placeholder="optional"></textarea>
+        </label>
+
+        <label class="check enh"><input type="checkbox" id="vid-enhance"> Enhance motion prompt with the LLM (it sees the image)</label>
+        <p class="hint enh-hint hidden"></p>
+
+        <label>Length <output id="sec-out">5</output>s
+          <input type="range" id="vid-seconds" min="2" max="10" step="1" value="5">
+        </label>
+        <span class="lbl">Quality</span>
+        <div class="chips" id="tiers">
+          <button type="button" class="chip active" data-tier="480p">480p</button>
+          <button type="button" class="chip" data-tier="720p">720p</button>
+        </div>
+
+        <details>
+          <summary>Advanced</summary>
+          <div class="grid2">
+            <label>Steps <input type="number" id="vid-steps" min="1" max="80" placeholder="auto"></label>
+            <label>CFG <input type="number" id="vid-cfg" step="0.1" min="0" max="20" placeholder="auto"></label>
+            <label>Seed <input type="number" id="vid-seed" placeholder="random"></label>
+          </div>
+        </details>
+
+        <button class="primary" type="submit" id="vid-go">Animate</button>
+      </form>
+    </aside>
+
+    <div class="feed" id="feed">
+      <div class="empty" id="feed-empty">
+        <h2>Start with an image</h2>
+        <p>Pick a model, write a prompt, and generate. Then press ▶ on a result to turn it into a video.</p>
+        <p class="hint">Models download the first time you use them; see <a href="#" data-goto="models">Models</a>. FLUX.2 [klein] 4B + Wan 2.2 Lightning is a quick start.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============================== MODELS ============================== -->
+  <section id="view-models" class="view">
+    <div class="models-head">
+      <h2 class="sec">Your models</h2>
+      <div class="disk" id="disk"></div>
+    </div>
+    <div class="warn hidden" id="not-ready">WanGP is still starting; model status will appear in a moment.</div>
+    <p class="hint">Only models you add appear in Create. Built-in WanGP models download the first time you generate with them; models you add from a link download right away. To free disk space, remove a model here (models you added from a link) or use WanGP's <b>Models Manager</b> (<b>Alt+M</b>).</p>
+    <div class="cards" id="model-cards"></div>
+    <p class="hint empty-models hidden" id="models-empty">Your list is empty. Add a suggestion below, or add any model from Hugging Face or Civitai.</p>
+
+    <div class="extras">
+      <form id="custom-form" class="box">
+        <h3>Add a model from Hugging Face or Civitai</h3>
+        <p class="hint">Paste a link to a checkpoint file (a Hugging Face file link, or a Civitai model page / download link) and pick the WanGP model it's built on, e.g. a FLUX.2 klein 9B fine-tune → <i>Flux 2 Klein Base 9B</i>, a FLUX.1 fine-tune → <i>Flux 1 Dev</i>. Reverie downloads it and registers it in WanGP. Most single-file <code>.safetensors</code> fine-tunes load; if WanGP can't read a file, the error shows on the first job.</p>
+        <label>Name <input id="cm-name" required minlength="2" maxlength="80" placeholder="My photoreal klein"></label>
+        <label>Built on <select id="cm-base" required></select></label>
+        <label>Checkpoint link <input id="cm-url" type="url" required placeholder="https://huggingface.co/…/resolve/main/model.safetensors  or  https://civitai.com/models/…"></label>
+        <label id="cm-url2-wrap" class="hidden">Second file (Wan 2.2 low-noise expert) <small>optional: the base's own is used otherwise</small> <input id="cm-url2" type="url"></label>
+        <details><summary>Text encoder (optional)</summary>
+          <label>Text encoder link <small>replaces the base's encoder, e.g. an abliterated one</small> <input id="cm-te" type="url"></label>
+        </details>
+        <button class="primary" type="submit">Add &amp; download</button>
+      </form>
+      <form id="lora-form" class="box">
+        <h3>Add a LoRA</h3>
+        <p class="hint">Downloads into the WanGP LoRA folder of the model you pick (Civitai links need <code>CIVITAI_TOKEN</code>). It then shows up under <b>Advanced → LoRAs</b>.</p>
+        <label>LoRA link <input id="lr-url" type="url" required placeholder="https://civitai.com/models/…  or a Hugging Face file link"></label>
+        <label>For model <select id="lr-model" required></select></label>
+        <button class="primary" type="submit">Download</button>
+        <div id="lora-dls" class="dls"></div>
+      </form>
+    </div>
+
+    <h2 class="sec">Suggestions</h2>
+    <p class="hint">Curated WanGP models. Adding one only puts it in your list: nothing downloads until you generate with it.</p>
+    <div class="chips" id="model-filters">
+      <button class="chip active" data-filter="all">All</button>
+      <button class="chip" data-filter="image">Image</button>
+      <button class="chip" data-filter="video">Video</button>
+      <button class="chip" data-filter="uncensored">Uncensored</button>
+      <button class="chip" data-filter="edit">Editing</button>
+      <button class="chip" data-filter="fast">Fast</button>
+    </div>
+    <div class="cards" id="suggestion-cards" style="margin-top:12px"></div>
+    <form id="existing-form" class="box inline-form">
+      <span>Any other WanGP model by id:</span>
+      <input id="ex-id" list="wangp-ids" placeholder="e.g. qwen_image_20B" required>
+      <datalist id="wangp-ids"></datalist>
+      <button class="btn go" type="submit">Add</button>
+    </form>
+  </section>
+
+  <!-- ============================== CHAT ================================ -->
+  <section id="view-chat" class="view">
+    <div class="chat-main">
+      <div class="warn hidden" id="chat-unavail"></div>
+      <div id="chat-frame-wrap"></div>
+    </div>
+    <aside class="panel chat-side">
+      <p class="hint" id="chat-engine"></p>
+      <div class="row2">
+        <select id="chat-sessions"></select>
+        <button class="btn" id="chat-new" type="button">New chat</button>
+      </div>
+      <div id="chat-status" class="hint"></div>
+      <button class="btn danger hidden" id="chat-stop" type="button">Stop</button>
+
+      <span class="lbl">Attached to your next message</span>
+      <div id="chat-attach" class="attach"><span class="hint">Use 💬 on any image or video to attach it.</span></div>
+
+      <span class="lbl">Quick asks</span>
+      <div class="quick">
+        <button class="btn" type="button" data-q="Write a detailed FLUX image prompt from this idea: ">Image prompt from an idea…</button>
+        <button class="btn" type="button" data-q="Describe the attached image in one dense paragraph I can reuse as an image prompt.">Describe attached image</button>
+        <button class="btn" type="button" data-q="Write a Wan 2.2 motion prompt for the attached image: camera movement, subject motion and atmosphere, 5 seconds.">Motion prompt for attached</button>
+      </div>
+      <p class="hint">Quick asks go into the chat box: finish the sentence there and press Enter.</p>
+
+      <span class="lbl">Last reply</span>
+      <div class="reply" id="chat-reply"><span class="hint">Nothing yet.</span></div>
+      <div class="row2">
+        <button class="btn" id="use-img" type="button" disabled>→ Image prompt</button>
+        <button class="btn" id="use-vid" type="button" disabled>→ Motion prompt</button>
+      </div>
+    </aside>
+  </section>
+
+  <!-- ============================== GALLERY ============================= -->
+  <section id="view-gallery" class="view">
+    <div class="chips" id="gal-filters">
+      <button class="chip active" data-filter="all">All</button>
+      <button class="chip" data-filter="image">Images</button>
+      <button class="chip" data-filter="video">Videos</button>
+    </div>
+    <div class="gallery" id="gallery"></div>
+  </section>
+</main>
+
+<div id="lightbox" class="lightbox hidden"><div class="lb-inner" id="lb-inner"></div></div>
+<div id="toast" class="toast hidden"></div>
+<script src="app.js"></script>
+</body>
+</html>

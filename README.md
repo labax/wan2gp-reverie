@@ -1,0 +1,97 @@
+# Reverie for WanGP
+
+A streamlined **image → video** app for [WanGP](https://github.com/deepbeepmeep/Wan2GP): prompt an image
+with FLUX, press **▶ Animate** on a result, get a Wan 2.2 video. It's a WanGP app plugin, so it runs inside
+WanGP, uses WanGP's queue, models and memory management, and is served behind WanGP's own login.
+
+*Reverie uses WanGP by DeepBeepMeep for all generation (WanGP Community License).*
+
+* **Create**: model, prompt, aspect, count, optional LLM prompt enhancement. FLUX.2 / FLUX 3 models also take a
+  reference image for edits. ▶ Animate sends any result (or an uploaded picture) to a Wan 2.2 image-to-video model.
+* **Chat**: a direct conversation with the LLM engine configured in WanGP (through Deepy), in Deepy's own chat
+  window. Attach images or videos with 💬, then send the last reply straight to the image or motion prompt.
+* **Models**: **your list starts empty**: nothing is installed until you add it.
+  * **Suggestions**: curated WanGP models (FLUX 3 Klein, FLUX.2, FLUX.1, Chroma, Wan 2.2, plus two experimental
+    uncensored klein variants). Adding one only lists it; WanGP downloads it the first time you generate with it.
+  * **Add a model from Hugging Face or Civitai**: paste a checkpoint link and pick the WanGP model it's built on.
+    Reverie downloads it (resumable, with `HF_TOKEN` / `CIVITAI_TOKEN`) into `ckpts/reverie/<model>/` and writes a
+    WanGP finetune definition, so it appears in WanGP too. Wan 2.2 14B bases take an optional second (low-noise)
+    file, and any base can take a replacement text encoder.
+  * **Add a LoRA**: downloads into the chosen model's WanGP LoRA folder.
+  * **Any other WanGP model by id**.
+  * **Remove**: models added from a link can delete their files too; built-in WanGP models are freed in
+    WanGP's **Models Manager** (Alt+M).
+* **Gallery**: everything made with Reverie. Results also appear in a **Reverie** workspace in WanGP's gallery.
+
+Open it from WanGP's app bar, or at `/reverie/` on your WanGP address (full screen).
+
+## LLM: chat and prompt enhancement
+
+Both use the engine chosen in WanGP's **Configuration → Deepy / Prompt Enhancer**:
+
+* a built-in local model (Qwen3.5 VL Abliterated 4B/9B, Qwen3.8 VL Uncensored 27B, Inkling 2 Mini, …),
+* or **OpenCode**, which reaches any provider, including your own OpenAI-compatible server (llama.cpp, vLLM, Ollama…),
+* or Codex / Claude Code. External engines need **Deepy Prime**.
+
+**Enhance prompt** in Create needs the enhancer set to **Automatic** in that panel (Reverie's jobs don't go through
+WanGP's on-demand button); the checkbox is disabled with a hint until it is. The rewritten prompt is shown on the
+job card. In any prompt, `@ extra instructions` steers the enhancer and `@@ instructions` replaces its instructions.
+
+Chat messages run as Deepy jobs: Deepy handles one conversation at a time, so a message waits while a generation is
+running. Each chat is kept in `<WanGP settings>/reverie/chat/<id>/` and can be reopened from the dropdown.
+
+## Uncensored and custom models
+
+The two `reverie_*` suggestions are WanGP finetune definitions (`finetunes/*.json`) that reuse WanGP's klein weights
+with a community abliterated text encoder (GGUF Q8). They are copied into WanGP's `finetunes/` folder only when you
+add them. They are untested on GPU so far. Abliterated encoders only stop the encoder from weakening prompts; they
+can't add concepts the image model never learned.
+
+Checkpoints added from a link must be in a format WanGP's loader reads for that base. Most single-file
+`.safetensors` fine-tunes do. If one doesn't, the first job's card shows WanGP's error; remove the model and its
+files from the Models tab. You're responsible for lawful use of any model and output.
+
+## Install
+
+**In an existing WanGP:** open **Apps & PlugIn Manager**, paste this repo's URL under
+**Install from URL**, install, then restart WanGP.
+
+**Manually:** clone into `Wan2GP/plugins/wan2gp-reverie`, enable it in Apps & PlugIn Manager, and restart.
+
+## Vast.ai template
+
+1. Push this folder to a GitHub repo.
+2. In Vast, find the official **Wan2GP** template and click **Edit** to save your own copy.
+3. Add the environment variables:
+
+   | Variable | Value |
+   |---|---|
+   | `PROVISIONING_SCRIPT` | `https://raw.githubusercontent.com/labax/wan2gp-reverie/main/vast/provision.sh` |
+   | `REVERIE_REPO` | `https://github.com/labax/wan2gp-reverie` |
+   | `REVERIE_REF` | `main` (optional) |
+
+   No extra ports are needed: Reverie is served by WanGP itself.
+4. Put `HF_TOKEN` (gated Hugging Face repos) and `CIVITAI_TOKEN` (Civitai downloads) in your Vast account's
+   environment variables. WanGP's own model mirrors are public.
+5. Rent with **≥24 GB VRAM** (32–48 GB is more comfortable for Wan 2.2 14B at 720p) and **≥150 GB disk**.
+
+Nothing is downloaded at boot. On first boot the script clones Reverie into `Wan2GP/plugins/` and enables
+the plugin once WanGP has written its config. That restarts WanGP once, about a minute after it first comes
+up. Click **Open**, then **Wan2GP**, then **Reverie** in the app bar.
+
+```bash
+supervisorctl status wan2gp
+cat /var/log/reverie-enable.log            # the one-time enable step
+cd /workspace/Wan2GP/plugins/wan2gp-reverie && git pull && supervisorctl restart wan2gp   # update
+```
+
+## How it works
+
+* `plugin.py` adds the **Reverie** tab (an iframe) and registers the web app at `/reverie`
+  (`register_web_app`); `plugin_info.json` declares `app_url` + `fullscreen`.
+* `api.py` is the FastAPI app WanGP mounts. `downloads.py` fetches links (HF / Civitai). `chat.py` runs chat messages
+  as Deepy jobs (`plugin.deepy.run(...)`) and feeds Deepy's own chat window (`/deepy/window`). `service.py` builds WanGP settings from each model's own defaults
+  (`get_default_settings`) and submits them with `deepy.web_session(...).submit_task(...)`. Jobs join WanGP's
+  normal queue, and progress comes from WanGP's callbacks.
+* Data (your model list, job history, uploads, chats, the Reverie gallery workspace) lives in `<WanGP settings>/reverie/`.
+* `web/` is a plain HTML/CSS/JS page with no build step. All URLs are relative.

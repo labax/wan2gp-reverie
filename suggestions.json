@@ -1,0 +1,147 @@
+{
+  "_comment": "Suggested WanGP models offered in Reverie's Models tab. Nothing here is installed: a suggestion joins your list when you click Add, and WanGP downloads it the first time you generate with it. 'finetune' names a model definition in finetunes/ that Reverie copies into WanGP when the suggestion is added.",
+  "image": [
+    {
+      "id": "flux3_klein",
+      "tags": [
+        "newest",
+        "edit",
+        "fast"
+      ],
+      "note": "FLUX 3 Image Klein (Oct 2026). 16 steps, reference-image editing."
+    },
+    {
+      "id": "flux3_klein_base",
+      "tags": [
+        "newest",
+        "edit",
+        "quality"
+      ],
+      "note": "Undistilled FLUX 3 Klein: slower, real CFG and negative prompt."
+    },
+    {
+      "id": "flux2_klein_4b",
+      "tags": [
+        "fast",
+        "edit"
+      ],
+      "note": "4 steps, Apache 2.0. The quickest FLUX."
+    },
+    {
+      "id": "flux2_klein_9b",
+      "tags": [
+        "fast",
+        "edit"
+      ],
+      "note": "Higher-quality klein, 4 steps."
+    },
+    {
+      "id": "flux2_klein_base_9b",
+      "tags": [
+        "quality",
+        "edit"
+      ],
+      "note": "Undistilled klein 9B: base for most fine-tunes."
+    },
+    {
+      "id": "flux2_dev",
+      "tags": [
+        "quality",
+        "edit",
+        "heavy"
+      ],
+      "note": "FLUX.2 dev 32B: best prompt adherence, heaviest."
+    },
+    {
+      "id": "flux",
+      "tags": [
+        "classic",
+        "loras"
+      ],
+      "note": "FLUX.1 dev and its huge LoRA ecosystem."
+    },
+    {
+      "id": "flux_krea",
+      "tags": [
+        "photoreal",
+        "loras"
+      ],
+      "note": "Krea's photoreal FLUX.1 dev."
+    },
+    {
+      "id": "flux_schnell",
+      "tags": [
+        "fast"
+      ],
+      "note": "4-step FLUX.1, Apache 2.0."
+    },
+    {
+      "id": "flux_chroma",
+      "tags": [
+        "uncensored",
+        "loras"
+      ],
+      "note": "Chroma1-HD: FLUX-schnell derivative trained on an uncensored dataset, Apache 2.0."
+    },
+    {
+      "id": "reverie_flux2_klein_4b_heretic",
+      "tags": [
+        "uncensored",
+        "fast",
+        "edit",
+        "experimental"
+      ],
+      "note": "klein 4B with the abliterated Qwen3-4B 'heretic' text encoder (GGUF Q8). Added by Reverie.",
+      "finetune": "reverie_flux2_klein_4b_heretic.json",
+      "name": "Flux 2 Klein 4B Heretic (uncensored encoder)"
+    },
+    {
+      "id": "reverie_flux2_klein_9b_uncensored",
+      "tags": [
+        "uncensored",
+        "fast",
+        "edit",
+        "experimental",
+        "gated"
+      ],
+      "note": "klein 9B with ponpoke's abliterated Qwen3-8B encoder (GGUF Q8, gated on HF). Added by Reverie.",
+      "finetune": "reverie_flux2_klein_9b_uncensored.json",
+      "name": "Flux 2 Klein 9B Uncensored (abliterated encoder)"
+    }
+  ],
+  "video": [
+    {
+      "id": "i2v_2_2_Enhanced_Lightning_v2",
+      "tags": [
+        "fast",
+        "i2v"
+      ],
+      "note": "Wan 2.2 I2V 14B with Lightning acceleration: 4 steps, good camera control."
+    },
+    {
+      "id": "i2v_2_2",
+      "tags": [
+        "quality",
+        "i2v"
+      ],
+      "note": "Full Wan 2.2 I2V 14B (high + low noise experts)."
+    },
+    {
+      "id": "ti2v_2_2_fastwan",
+      "tags": [
+        "fast",
+        "i2v",
+        "light"
+      ],
+      "note": "Wan 2.2 TI2V 5B, FastWan distilled: quick 720p on smaller GPUs."
+    },
+    {
+      "id": "ti2v_2_2",
+      "tags": [
+        "i2v",
+        "light"
+      ],
+      "note": "Wan 2.2 TI2V 5B, 720p at 24 fps."
+    }
+  ]
+}

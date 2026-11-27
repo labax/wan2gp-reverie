@@ -1,0 +1,18 @@
+{
+  "name": "Reverie",
+  "author": "",
+  "version": "1.0.0",
+  "description": "A streamlined image → video studio: prompt an image with FLUX, then animate it with Wan 2.2 in one click. Curated model list; models download on first use.",
+  "type": "app",
+  "url": "https://github.com/labax/wan2gp-reverie",
+  "date": "2026-11-27",
+  "wan2gp_version": "",
+  "app_url": "/reverie",
+  "fullscreen": true,
+  "app_tab": "reverie",
+  "info_card": {
+    "tagline": "From a Prompt to a Moving Shot",
+    "description": "Generate images with FLUX 3 / FLUX.2 / Chroma, pick one and animate it with Wan 2.2. A curated model catalog downloads each model the first time you use it.",
+    "details": "Uses WanGP's queue and models. 24 GB+ VRAM recommended for Wan 2.2 14B."
+  }
+}

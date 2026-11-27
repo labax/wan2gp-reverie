@@ -1,0 +1,16 @@
+{
+    "model": {
+        "accelerated": "native",
+        "name": "Flux 2 Klein 9B Uncensored (abliterated text encoder)",
+        "architecture": "flux2_klein_9b",
+        "description": "FLUX.2 Klein 9B (distilled) with ponpoke's abliterated Qwen3-8B text encoder (GGUF Q8). The encoder repo is gated: accept its terms on Hugging Face and set HF_TOKEN. Added by the Reverie plugin; experimental.",
+        "URLs": "flux2_klein_9b",
+        "text_encoder_URLs": [
+            "https://huggingface.co/ponpoke/flux2-klein-9b-uncensored-text-encoder/resolve/main/flux2-klein-9b-uncensored-q8_0.gguf"
+        ]
+    },
+    "prompt": "a glass greenhouse filled with lush tropical plants, misty air, and dappled light",
+    "resolution": "1024x1024",
+    "batch_size": 1,
+    "num_inference_steps": 4
+}
