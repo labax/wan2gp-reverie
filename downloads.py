@@ -5,6 +5,7 @@ need a token and don't carry a file name in the URL, which WanGP's downloader ca
 """
 from __future__ import annotations
 
+import json
 import os
 import re
 import threading
@@ -60,8 +61,9 @@ def resolve_url(url: str) -> str:
         if m:
             version = parse_qs(p.query).get("modelVersionId", [None])[0]
             if not version:
-                r = httpx.get(f"https://civitai.com/api/v1/models/{m.group(1)}", headers=_auth(url), timeout=30, follow_redirects=True)
-                r.raise_for_status()
+                r = httpx.get(_with_token(f"https://civitai.com/api/v1/models/{m.group(1)}"), headers=_auth(url), timeout=30, follow_redirects=True)
+                if r.status_code >= 400:
+                    raise ValueError(_friendly(r.status_code, url) + (f" Civitai says: {_reason(r)}" if _reason(r) else ""))
                 versions = r.json().get("modelVersions") or []
                 if not versions:
                     raise ValueError("that Civitai model has no downloadable version")
@@ -71,13 +73,44 @@ def resolve_url(url: str) -> str:
     return url
 
 
+def _token(name: str) -> str:
+    """A token from the environment, without the quotes or spaces a pasted value can carry."""
+    return (os.environ.get(name) or "").strip().strip("'\"").strip()
+
+
 def _auth(url: str) -> dict:
     host = (urlparse(url).hostname or "").lower()
-    if host.endswith("huggingface.co") and os.environ.get("HF_TOKEN"):
-        return {"Authorization": f"Bearer {os.environ['HF_TOKEN']}"}
-    if host.endswith("civitai.com") and os.environ.get("CIVITAI_TOKEN"):
-        return {"Authorization": f"Bearer {os.environ['CIVITAI_TOKEN']}"}
+    if host.endswith("huggingface.co") and _token("HF_TOKEN"):
+        return {"Authorization": f"Bearer {_token('HF_TOKEN')}"}
+    if host.endswith("civitai.com") and _token("CIVITAI_TOKEN"):
+        return {"Authorization": f"Bearer {_token('CIVITAI_TOKEN')}"}
     return {}
+
+
+def _with_token(url: str) -> str:
+    """Civitai also takes the API key as ?token=, the form its own download docs use; send both."""
+    p = urlparse(url)
+    if not (p.hostname or "").lower().endswith("civitai.com") or not _token("CIVITAI_TOKEN") or "token=" in p.query:
+        return url
+    return url + ("&" if p.query else "?") + "token=" + _token("CIVITAI_TOKEN")
+
+
+def _reason(response) -> str:
+    """The site's own explanation of a refusal, shortened (Civitai answers JSON, Cloudflare an HTML page)."""
+    try:
+        text = response.read().decode("utf-8", "replace") if hasattr(response, "read") else response.text
+    except Exception:  # noqa: BLE001
+        return ""
+    try:
+        data = json.loads(text)
+        msg = data.get("error") or data.get("message") or ""
+        if isinstance(msg, dict):
+            msg = msg.get("message", "")
+        return str(msg)[:240]
+    except Exception:  # noqa: BLE001
+        if "<html" in text.lower():
+            return "blocked by Civitai's web protection (Cloudflare)" if "cloudflare" in text.lower() else ""
+        return text.strip()[:240]
 
 
 def _friendly(status: int, url: str) -> str:
@@ -86,7 +119,10 @@ def _friendly(status: int, url: str) -> str:
         return ("Hugging Face refused the download: the repo is gated or private. Set HF_TOKEN and accept the model's terms on its page."
                 if os.environ.get("HF_TOKEN") else "Gated on Hugging Face: set HF_TOKEN and accept the model's terms on its page.")
     if status in (401, 403) and "civitai" in host:
-        return "Civitai needs a login for this file: set CIVITAI_TOKEN (Civitai → Account settings → API keys)."
+        if not _token("CIVITAI_TOKEN"):
+            return "Civitai needs a login for this file: set CIVITAI_TOKEN (Civitai → Account settings → API keys)."
+        return (f"Civitai refused the download (HTTP {status}) even with CIVITAI_TOKEN set. Check that the key is valid, "
+                "and that this version isn't early access or otherwise locked for your account (open its page while logged in).")
     if status == 404:
         return "Nothing at that link (404)."
     return f"HTTP {status}"
@@ -144,13 +180,16 @@ class Downloader:
             req_headers = dict(headers)
             if offset:
                 req_headers["Range"] = f"bytes={offset}-"
-            with client.stream("GET", url, headers=req_headers) as r:
+            with client.stream("GET", _with_token(url), headers=req_headers) as r:
                 if r.status_code == 416 and name:
                     (folder / (name + ".part")).replace(folder / name)
                     d.dest = str(folder / name)
                     return
                 if r.status_code >= 400:
                     d.error = _friendly(r.status_code, url)
+                    why = _reason(r)
+                    if why:
+                        d.error += f" Civitai says: {why}" if "civitai" in url else f" ({why})"
                     raise RuntimeError(d.error)
                 if not name:
                     name = d.name = _filename_from(r, url)
