@@ -1,7 +1,8 @@
 """Chat with Reverie's prompt-writer LLM (Gemma via llama.cpp), used instead of Deepy when the LLM is installed.
 
-Conversations are kept as JSON in <data>/llm-chat/<id>.json. The system prompt comes from REVERIE_CHAT_SYSTEM_B64
-(base64) or REVERIE_CHAT_SYSTEM in the template, and can be edited in Reverie (saved in <data>/llm-chat/system.txt).
+Conversations are kept as JSON in <data>/llm-chat/<id>.json. The system prompt comes from the file
+$WORKSPACE/reverie-chat-system.txt (or REVERIE_CHAT_SYSTEM_FILE), which a template's on-start script can write, or
+from REVERIE_CHAT_SYSTEM_B64 / REVERIE_CHAT_SYSTEM; it can be edited in Reverie (saved in <data>/llm-chat/system.txt).
 The model reads text only, so an attached result is sent as its prompt and settings, not as pixels.
 """
 from __future__ import annotations
@@ -88,6 +89,12 @@ class LLMChat:
         saved = self.dir / "system.txt"
         if saved.exists():
             return saved.read_text(encoding="utf-8")
+        default_file = Path(os.environ.get("WORKSPACE", "/workspace")) / "reverie-chat-system.txt"
+        template_file = Path(os.environ.get("REVERIE_CHAT_SYSTEM_FILE", str(default_file)))
+        if template_file.is_file():  # written by the template's on-start script (env vars are limited to ~4 KB on Vast)
+            text = template_file.read_text(encoding="utf-8").strip()
+            if text:
+                return text
         b64 = os.environ.get("REVERIE_CHAT_SYSTEM_B64", "").strip()
         if b64:
             try:

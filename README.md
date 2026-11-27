@@ -40,7 +40,7 @@ after a pause waits for the model to load.
 | Variable | Default | Meaning |
 |---|---|---|
 | `REVERIE_LLM_MODEL` | Gemma 4 31B Grand Horror X, `Q4_K_M` | Hugging Face GGUF `owner/repo:QUANT`; empty turns it off (back to WanGP's enhancer and Deepy) |
-| `REVERIE_CHAT_SYSTEM_B64` | a generic prompt-writer prompt | the Chat tab's instructions, base64-encoded (`REVERIE_CHAT_SYSTEM` for plain text); editable in Chat → *Instructions for the model* |
+| `REVERIE_CHAT_SYSTEM_FILE` | `/workspace/reverie-chat-system.txt` | the Chat tab's instructions; long ones are best written to this file by the template's on-start script, because Vast limits a template's variables to about 4 KB in total. Short ones can go in `REVERIE_CHAT_SYSTEM` (or base64 in `REVERIE_CHAT_SYSTEM_B64`). Editable in Chat → *Instructions for the model*; without any, a generic prompt-writer prompt is used |
 | `REVERIE_LLM_IDLE` | `90` | seconds before an idle model is unloaded |
 | `REVERIE_LLM_CTX` | `16384` | context length |
 | `REVERIE_LLM_ARGS` |  | extra `llama-server` arguments |
