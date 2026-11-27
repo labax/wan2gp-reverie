@@ -29,6 +29,7 @@ class ReveriePlugin(WAN2GPPlugin):
         self.request_global("refresh_model_defs")
         self.request_global("server_config")
         self.request_global("get_prompt_enhancer_choices")
+        self.request_global("resolve_prompt_enhancer_settings")
         self.add_tab(tab_id=PlugIn_Id, label=PlugIn_Name, component_constructor=self.create_ui)
         self.register_web_app(WEB_PATH, self.create_web_app)
 

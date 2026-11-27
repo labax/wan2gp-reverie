@@ -90,10 +90,17 @@ async function refreshSystem() {
     $("#disk").textContent = `Disk: ${s.disk_free_gb} GB free of ${s.disk_total_gb} GB`;
     $("#not-ready").classList.toggle("hidden", s.ready);
     const e = s.enhancer || {};
-    const msg = !e.enabled ? "WanGP's prompt enhancer is off: pick an engine in WanGP → Configuration → Deepy / Prompt Enhancer."
-      : !e.automatic ? "Set WanGP's prompt enhancer to Automatic (Configuration → Deepy / Prompt Enhancer) so Reverie's jobs use it." : "";
+    const msg = !e.enabled ? "WanGP's prompt enhancer is off: pick an engine in WanGP → Configuration → Prompt Enhancer / Deepy."
+      : !e.automatic ? "✨ Enhance works now. To also enhance while generating, set Prompt Enhancer Usage to “Manual Button + Automatic on Generation” in WanGP → Configuration → Prompt Enhancer / Deepy." : "";
     $$(".enh-hint").forEach(h => { h.textContent = msg; h.classList.toggle("hidden", !msg); });
-    ["#img-enhance", "#vid-enhance"].forEach(id => { $(id).disabled = !e.automatic; if (!e.automatic) $(id).checked = false; });
+    S.enhDefaults = S.enhDefaults || {};
+    ["img", "vid"].forEach(p => {
+      const cb = $(`#${p}-enhance`);
+      cb.disabled = !e.automatic;
+      if (!e.automatic) { cb.checked = false; S.enhDefaults[p] = false; }
+      else if (!S.enhDefaults[p]) { cb.checked = store.get(`enhance.${p}`, true); S.enhDefaults[p] = true; }  // on by default
+    });
+    Enhance.available(!!e.enabled);
     Chat.availability(s.chat);
     if (!$("#aspects").children.length) renderAspects(s.aspects);
   } catch { $("#status").textContent = "backend unreachable"; }
@@ -367,6 +374,68 @@ $("#video-form").onsubmit = async e => {
   finally { $("#vid-go").disabled = false; }
 };
 
+// ------------------------------------------------------- enhance on demand
+// ✨ Enhance rewrites the prompt in its box with WanGP's prompt enhancer, so it can be read and edited before generating.
+const Enhance = {
+  busy: null, enabled: false, undo: { img: null, vid: null },
+  init() {
+    for (const p of ["img", "vid"]) {
+      $(`#${p}-enh-btn`).onclick = () => this.start(p);
+      $(`#${p}-enh-stop`).onclick = () => api("enhance", { method: "DELETE" }).catch(() => {});
+      $(`#${p}-enh-undo`).onclick = () => {
+        if (this.undo[p] === null) return;
+        $(`#${p}-prompt`).value = this.undo[p]; this.undo[p] = null;
+        $(`#${p}-enh-undo`).classList.add("hidden"); this.status(p, "");
+      };
+      $(`#${p}-enhance`).addEventListener("change", e => store.set(`enhance.${p}`, e.target.checked));
+    }
+    api("enhance").then(t => { if (t.state === "waiting" || t.state === "running") this.follow(t.kind === "video" ? "vid" : "img"); }).catch(() => {});
+  },
+  status(p, text) { $(`#${p}-enh-status`).textContent = text || ""; },
+  available(enabled) { this.enabled = enabled; this.paint(); },
+  paint() {
+    for (const p of ["img", "vid"]) {
+      const b = $(`#${p}-enh-btn`);
+      b.disabled = !this.enabled || this.busy !== null;
+      b.textContent = this.busy === p ? "Enhancing…" : "✨ Enhance";
+      b.title = this.enabled ? "Rewrite this prompt with WanGP's prompt enhancer so you can read and edit it before generating"
+        : "Pick a prompt enhancer engine in WanGP → Configuration → Prompt Enhancer / Deepy first";
+      $(`#${p}-enh-stop`).classList.toggle("hidden", this.busy !== p);
+      $(`#${p}-prompt`).classList.toggle("enhancing", this.busy === p);
+    }
+  },
+  async start(p) {
+    const box = $(`#${p}-prompt`), text = box.value.trim();
+    if (!text) { toast("Write a prompt first, then press Enhance.", true); box.focus(); return; }
+    const model = $(p === "img" ? "#img-model" : "#vid-model").value || "";
+    this.busy = p; this.paint(); this.status(p, "Starting…");
+    try { await api("enhance", { method: "POST", body: { kind: p === "img" ? "image" : "video", model_id: model, text } }); }
+    catch (err) { this.busy = null; this.paint(); this.status(p, ""); toast(err.message, true); return; }
+    this.follow(p);
+  },
+  async follow(p) {
+    this.busy = p; this.paint();
+    for (;;) {
+      await new Promise(r => setTimeout(r, 1000));
+      let t;
+      try { t = await api("enhance"); } catch { continue; }
+      if (t.state === "waiting" || t.state === "running") { this.status(p, t.stage); continue; }
+      if (t.state === "done") {
+        const box = $(`#${p}-prompt`);
+        this.undo[p] = box.value; box.value = t.text;
+        $(`#${p}-enh-undo`).classList.remove("hidden");
+        const cb = $(`#${p}-enhance`);
+        const note = cb.checked ? " Enhancing while generating is now off for this prompt, so it isn't rewritten twice." : "";
+        cb.checked = false;
+        this.status(p, "Enhanced. Edit it if you like." + note);
+      } else if (t.state === "error") { this.status(p, ""); toast(shortErr(t.error || "The prompt enhancer failed."), true); }
+      else this.status(p, t.state === "cancelled" ? "Stopped." : "");
+      break;
+    }
+    this.busy = null; this.paint();
+  },
+};
+
 // ------------------------------------------------------------------- feed
 const cardSig = new Map();
 // WanGP errors can carry whole tracebacks; show the gist, keep the rest in the tooltip.
@@ -569,9 +638,9 @@ const Chat = (() => {
     availability(a) {
       if (!a) return;
       avail = a;
-      $("#chat-unavail").textContent = a.available ? "" : `Chat needs Deepy: ${a.reason || "it is not available"}. Choose an engine in WanGP → Configuration → Deepy / Prompt Enhancer.`;
+      $("#chat-unavail").textContent = a.available ? "" : `Chat needs Deepy: ${a.reason || "it is not available"}. Choose an engine in WanGP → Configuration → Prompt Enhancer / Deepy.`;
       $("#chat-unavail").classList.toggle("hidden", !!a.available);
-      $("#chat-engine").textContent = a.available ? `Chatting with Deepy ${a.type === "prime" ? "Prime" : "Zero"}, on the LLM engine set in WanGP's Configuration → Deepy / Prompt Enhancer.` : "";
+      $("#chat-engine").textContent = a.available ? `Chatting with Deepy ${a.type === "prime" ? "Prime" : "Zero"}, on the LLM engine set in WanGP's Configuration → Prompt Enhancer / Deepy.` : "";
     },
   };
 })();
@@ -603,6 +672,7 @@ async function loop(fn, fast, slow, busy) {
 
 (async function init() {
   attachWanGPHeader();
+  Enhance.init();
   await refreshSystem();
   await refreshModels();
   await refreshJobs();

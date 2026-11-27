@@ -27,15 +27,21 @@ Open it from WanGP's app bar, or at `/reverie/` on your WanGP address (full scre
 
 ## LLM: chat and prompt enhancement
 
-Both use the engine chosen in WanGP's **Configuration → Deepy / Prompt Enhancer**:
+Both use the engine chosen in WanGP's **Configuration → Prompt Enhancer / Deepy** (called *Deepy / Prompt Enhancer* in newer WanGP):
 
 * a built-in local model (Qwen3.5 VL Abliterated 4B/9B, Qwen3.8 VL Uncensored 27B, Inkling 2 Mini, …),
 * or **OpenCode**, which reaches any provider, including your own OpenAI-compatible server (llama.cpp, vLLM, Ollama…),
 * or Codex / Claude Code. External engines need **Deepy Prime**.
 
-**Enhance prompt** in Create needs the enhancer set to **Automatic** in that panel (Reverie's jobs don't go through
-WanGP's on-demand button); the checkbox is disabled with a hint until it is. The rewritten prompt is shown on the
-job card. In any prompt, `@ extra instructions` steers the enhancer and `@@ instructions` replaces its instructions.
+**✨ Enhance** under each prompt box rewrites the prompt with WanGP's prompt enhancer, so you can read and edit
+it before generating (**Undo** brings yours back). It works in either enhancer mode. With a local engine it waits for
+WanGP's GPU (a running generation finishes first) and the first use downloads the model.
+
+**Enhance prompt with the LLM** (the checkbox) enhances while generating instead. It needs **Prompt Enhancer Usage**
+set to **Manual Button + Automatic on Generation**. The Vast setup script sets that once on a new instance
+(`REVERIE_AUTO_ENHANCE=0` keeps WanGP's default), and the checkbox is then ticked by default; Reverie remembers your
+choice. The rewritten prompt is shown on the job card. In any prompt, `@ extra instructions` steers the enhancer and
+`@@ instructions` replaces its instructions.
 
 Chat messages run as Deepy jobs: Deepy handles one conversation at a time, so a message waits while a generation is
 running. Each chat is kept in `<WanGP settings>/reverie/chat/<id>/` and can be reopened from the dropdown.

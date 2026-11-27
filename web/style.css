@@ -185,3 +185,7 @@ h2.sec { font-size: 16px; margin: 6px 0 8px; }
 label.check.enh { margin-top: 14px; }
 input:disabled { opacity: .5; }
 @media (max-width: 900px) { #view-chat.active { grid-template-columns: 1fr; height: auto; } #chat-frame-wrap iframe { min-height: 70vh; } }
+
+.enh-row { display: flex; align-items: center; gap: 8px; margin: 6px 0 2px; flex-wrap: wrap; }
+.enh-row .hint { margin: 0; }
+textarea.enhancing { opacity: .6; }

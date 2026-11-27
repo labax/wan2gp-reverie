@@ -74,6 +74,12 @@ class LoraAddIn(BaseModel):
     model_id: str
 
 
+class EnhanceIn(BaseModel):
+    kind: str = Field("image", pattern="^(image|video)$")
+    model_id: str = ""
+    text: str = Field(..., max_length=8000)
+
+
 class ChatIn(BaseModel):
     text: str = Field(min_length=1, max_length=20000)
     attach: list[Ref] = []
@@ -135,6 +141,25 @@ def create_app(service: ReverieService) -> FastAPI:
         return {"ready": ready, "gpu": gpu, **service.disk(), "hf_token": bool(os.environ.get("HF_TOKEN")),
                 "civitai_token": bool(os.environ.get("CIVITAI_TOKEN")), "aspects": list(ASPECTS),
                 "enhancer": service.enhancer_state(), "chat": service.chat.availability()}
+
+    # ------------------------------------------------------ enhance on demand
+    @app.post("/api/enhance")
+    def enhance(body: EnhanceIn):
+        try:
+            return service.start_enhance(body.kind, body.model_id, body.text)
+        except ValueError as e:
+            raise HTTPException(400, str(e)) from e
+        except RuntimeError as e:
+            raise HTTPException(409, str(e)) from e
+
+    @app.get("/api/enhance")
+    def enhance_status():
+        return service.enhance_status()
+
+    @app.delete("/api/enhance")
+    def enhance_cancel():
+        service.cancel_enhance()
+        return service.enhance_status()
 
     @app.get("/api/models")
     def models():

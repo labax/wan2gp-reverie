@@ -23,6 +23,20 @@ VIDEO_TIERS = {"480p": "832x480", "720p": "1280x720"}
 ROLE_DIRS = {"URLs": "main", "URLs2": "low_noise", "text_encoder_URLs": "text_encoder"}  # a model's own files never collide
 VIDEO_TIERS_5B = {"480p": "960x544", "720p": "1280x704"}
 
+# Instructions for the Enhance button when the model has none of its own. The motion prompt is rewritten from text
+# alone (the button doesn't send the image), so it must not invent a new scene.
+IMAGE_ENHANCE_INSTRUCTIONS = (
+    "You are an expert visual artist and photographer. Rewrite the user's idea as one detailed image prompt: subject, "
+    "setting, composition, lighting, colour, mood and style, in plain descriptive sentences. Keep everything the user "
+    "asked for. Output only the prompt."
+)
+MOTION_ENHANCE_INSTRUCTIONS = (
+    "You write prompts for an image-to-video model that animates an existing still image. Rewrite the user's motion "
+    "idea as one detailed paragraph: camera movement, how the subjects move, and atmosphere (light, weather, "
+    "particles), in chronological order over a few seconds. Do not introduce new subjects or change the scene; the "
+    "image already defines them. Keep everything the user asked for. Output only the prompt."
+)
+
 
 @dataclass
 class Job:
@@ -94,6 +108,9 @@ class ReverieService:
         self._models_lock = threading.Lock()
         self._workspace: str | None = None
         self._session = None
+        self._enhance: dict | None = None
+        self._enhance_lock = threading.Lock()
+        self._enhance_cancel = threading.Event()
         self._load_jobs()
 
     # ------------------------------------------------------------ WanGP glue
@@ -460,6 +477,117 @@ class ReverieService:
         config = getattr(self.plugin, "server_config", None) or {}
         enabled = int(config.get("enhancer_enabled", 0) or 0) > 0
         return {"enabled": enabled, "automatic": enabled and int(config.get("enhancer_mode", 1) or 0) == 0}
+
+    # ------------------------------------------------------ enhance on demand
+    # The Enhance button rewrites the prompt in the box, so it can be read and edited before generating. It runs
+    # WanGP's configured prompt enhancer (local or external engine) through shared.prompt_enhancer.in_process.
+    # A local engine needs the GPU, so Reverie takes WanGP's GPU lock first: it waits while a generation runs, and
+    # queued generations wait for it in turn.
+    def _enhance_instructions(self, kind: str, model_id: str) -> tuple[str | None, int]:
+        is_image = kind == "image"
+        instructions, max_tokens = None, 512
+        md = self.model_def(model_id) if model_id else None
+        resolve = getattr(self.plugin, "resolve_prompt_enhancer_settings", None)
+        if md and callable(resolve):
+            try:  # model-specific instructions, as WanGP's own enhancer would use for this model
+                instructions, max_tokens = resolve(model_id, md, "T", is_image)
+            except Exception:  # noqa: BLE001
+                instructions, max_tokens = None, 512
+        if instructions is None:
+            if is_image:
+                try:
+                    from shared.prompt_enhancer.prompt_enhance_utils import T2I_VISUAL_PROMPT as instructions
+                except Exception:  # noqa: BLE001
+                    instructions = IMAGE_ENHANCE_INSTRUCTIONS
+            else:
+                instructions = MOTION_ENHANCE_INSTRUCTIONS
+        return instructions, int(max_tokens or 512)
+
+    @staticmethod
+    def _enhancer_is_remote(config: dict) -> bool:
+        try:
+            from shared.remote_llm.config import is_remote_engine, resolve_role_engine
+            return bool(is_remote_engine(resolve_role_engine(config, "prompt_enhancer")))
+        except Exception:  # noqa: BLE001
+            return False
+
+    def enhance_status(self) -> dict:
+        with self._enhance_lock:
+            return dict(self._enhance) if self._enhance else {"state": "idle"}
+
+    def start_enhance(self, kind: str, model_id: str, text: str) -> dict:
+        text = (text or "").strip()
+        if not text:
+            raise ValueError("Write a prompt first, then press Enhance.")
+        if not self.enhancer_state()["enabled"]:
+            raise ValueError("WanGP's prompt enhancer is off: pick an engine in WanGP → Configuration → Prompt Enhancer / Deepy.")
+        with self._enhance_lock:
+            if self._enhance and self._enhance["state"] in ("waiting", "running"):
+                raise RuntimeError("An enhancement is already running.")
+            task = {"id": uuid.uuid4().hex[:8], "kind": kind, "state": "waiting", "stage": "Starting…",
+                    "original": text, "text": "", "error": ""}
+            self._enhance = task
+            self._enhance_cancel = threading.Event()
+        threading.Thread(target=self._run_enhance, args=(task, kind, model_id, text, self._enhance_cancel),
+                         name="reverie-enhance", daemon=True).start()
+        return dict(task)
+
+    def cancel_enhance(self) -> None:
+        with self._enhance_lock:
+            if self._enhance and self._enhance["state"] in ("waiting", "running"):
+                self._enhance_cancel.set()
+                if self._enhance["state"] == "waiting":
+                    self._enhance.update(state="cancelled", stage="")
+
+    def _set_enhance(self, task: dict, **kw) -> None:
+        with self._enhance_lock:
+            if self._enhance is task and task["state"] != "cancelled":
+                task.update(kw)
+
+    def _run_enhance(self, task: dict, kind: str, model_id: str, text: str, cancel: threading.Event) -> None:
+        pid, state, locked = "reverie_enhance", None, False
+        try:
+            from shared.prompt_enhancer import in_process
+            if not in_process.available():
+                raise RuntimeError("WanGP's prompt enhancer is off: pick an engine in WanGP → Configuration → Prompt Enhancer / Deepy.")
+            instructions, max_tokens = self._enhance_instructions(kind, model_id)
+            config = getattr(self.plugin, "server_config", None) or {}
+            if not self._enhancer_is_remote(config):
+                from shared.utils.process_locks import release_GPU_ressources, try_acquire_GPU_ressources
+                try:
+                    state = self.plugin.deepy._service._state  # the web UI's state, which holds WanGP's GPU lock
+                except Exception as e:  # noqa: BLE001
+                    raise RuntimeError("WanGP's web UI isn't ready yet; try again in a moment.") from e
+                self._set_enhance(task, stage="Waiting for the current generation to finish…")
+                while not try_acquire_GPU_ressources(state, pid, "Reverie Prompt Enhancer"):
+                    if cancel.wait(1.0):
+                        return
+                locked = True
+                if cancel.is_set():
+                    return
+                self._set_enhance(task, state="running", stage="Loading the prompt enhancer (the first use downloads it)…")
+            else:
+                self._set_enhance(task, state="running", stage="Asking the external engine…")
+            import secrets
+            out = in_process.enhance([text], instructions, max_tokens, secrets.randbits(31))
+            result = (out[0] if isinstance(out, (list, tuple)) and out else out) or ""
+            result = str(result).strip()
+            if not result:
+                raise RuntimeError("The prompt enhancer returned nothing.")
+            if cancel.is_set():
+                return
+            self._set_enhance(task, state="done", stage="", text=result)
+        except Exception as e:  # noqa: BLE001
+            self._set_enhance(task, state="error", stage="", error=str(e) or e.__class__.__name__)
+        finally:
+            if locked and state is not None:
+                try:
+                    release_GPU_ressources(state, pid)
+                except Exception:  # noqa: BLE001
+                    pass
+            with self._enhance_lock:
+                if task["state"] in ("waiting", "running") and cancel.is_set():
+                    task.update(state="cancelled", stage="")
 
     @staticmethod
     def _apply_loras(s: dict, loras: list[dict]) -> None:

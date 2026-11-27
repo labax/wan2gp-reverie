@@ -38,6 +38,12 @@
         <label>Prompt
           <textarea id="img-prompt" rows="5" placeholder="A lighthouse on a cliff at dusk, cinematic, volumetric fog…" required></textarea>
         </label>
+        <div class="enh-row">
+          <button type="button" class="btn" id="img-enh-btn" title="Rewrite the prompt with WanGP's prompt enhancer so you can read and edit it before generating">✨ Enhance</button>
+          <button type="button" class="btn hidden" id="img-enh-undo">Undo</button>
+          <button type="button" class="btn danger hidden" id="img-enh-stop">Stop</button>
+          <span class="hint" id="img-enh-status"></span>
+        </div>
         <label id="img-neg-wrap" class="hidden">Negative prompt
           <textarea id="img-neg" rows="2" placeholder="blurry, low quality"></textarea>
         </label>
@@ -97,6 +103,12 @@
         <label>Motion prompt
           <textarea id="vid-prompt" rows="4" placeholder="Slow dolly-in, waves crash below, fog drifts across the frame" required></textarea>
         </label>
+        <div class="enh-row">
+          <button type="button" class="btn" id="vid-enh-btn" title="Rewrite the motion prompt with WanGP's prompt enhancer so you can read and edit it before generating">✨ Enhance</button>
+          <button type="button" class="btn hidden" id="vid-enh-undo">Undo</button>
+          <button type="button" class="btn danger hidden" id="vid-enh-stop">Stop</button>
+          <span class="hint" id="vid-enh-status"></span>
+        </div>
         <label>Negative prompt <small>(optional)</small>
           <textarea id="vid-neg" rows="2" placeholder="optional"></textarea>
         </label>

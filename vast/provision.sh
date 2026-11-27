@@ -3,6 +3,7 @@
 # Set the template's PROVISIONING_SCRIPT to the raw URL of this file. Optional env vars:
 #   REVERIE_REPO  git URL of this plugin (default below)
 #   REVERIE_REF   branch / tag to install (default: main)
+#   REVERIE_AUTO_ENHANCE  1 (default) sets WanGP's prompt enhancer to run automatically on generation, once
 # No models are installed or downloaded here: you add the ones you want in Reverie's Models tab.
 set -euo pipefail
 
@@ -12,6 +13,7 @@ PLUGIN_DIR="${WANGP_DIR}/plugins/${PLUGIN_ID}"
 REPO="${REVERIE_REPO:-https://github.com/labax/wan2gp-reverie}"
 REF="${REVERIE_REF:-main}"
 CONFIG="${WANGP_DIR}/wgp_config.json"
+AUTO_ENHANCE="${REVERIE_AUTO_ENHANCE:-1}"   # 0 keeps WanGP's default (prompt enhancer on the manual button only)
 
 echo "[reverie] waiting for WanGP in ${WANGP_DIR}"
 for _ in $(seq 1 120); do [[ -f "${WANGP_DIR}/wgp.py" ]] && break; sleep 5; done
@@ -35,6 +37,7 @@ cat > /opt/reverie-enable.sh <<EOF
 #!/bin/bash
 CONFIG="${CONFIG}"
 LOG=/var/log/wan2gp.log
+DEFAULTS_MARKER="${WANGP_DIR}/.reverie-defaults-applied"
 SUPERVISOR_CONF=/etc/supervisor/conf.d/wan2gp.conf
 
 wait_for_wangp() {  # until WanGP's web UI answers (up to 30 minutes)
@@ -49,19 +52,27 @@ wait_for_wangp || { echo "[reverie] WanGP did not come up"; exit 1; }
 [[ -s "\$CONFIG" ]] || { echo "[reverie] \$CONFIG not found"; exit 1; }
 sleep 10  # let WanGP finish its startup bookkeeping
 
-changed=\$(/venv/main/bin/python - "\$CONFIG" "${PLUGIN_ID}" <<'PY'
-import json, sys
-path, plugin = sys.argv[1], sys.argv[2]
+changed=\$(/venv/main/bin/python - "\$CONFIG" "${PLUGIN_ID}" "\$DEFAULTS_MARKER" "${AUTO_ENHANCE}" <<'PY'
+import json, os, sys
+path, plugin, marker, auto_enhance = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4] == "1"
 with open(path, encoding="utf-8") as f:
     config = json.load(f)
+changed = False
 enabled = config.get("enabled_plugins")
-if enabled is None or plugin in enabled:
-    print("no")  # no list means every plugin is enabled
-else:
+if enabled is not None and plugin not in enabled:  # no list means every plugin is enabled
     config["enabled_plugins"] = enabled + [plugin]
+    changed = True
+# Once per instance: run the prompt enhancer automatically on generation, so Reverie's "Enhance prompt" checkboxes
+# work out of the box. Later changes in WanGP's Configuration are kept.
+if auto_enhance and not os.path.exists(marker):
+    if config.get("enhancer_mode", 1) != 0:
+        config["enhancer_mode"] = 0
+        changed = True
+    open(marker, "w").close()
+if changed:
     with open(path, "w", encoding="utf-8") as f:
         json.dump(config, f, indent=4)
-    print("yes")
+print("yes" if changed else "no")
 PY
 )
 
@@ -82,7 +93,7 @@ if [[ "\$conf_changed" == "yes" ]]; then
     supervisorctl reread
 fi
 if [[ "\$changed" == "yes" || "\$conf_changed" == "yes" ]]; then
-    echo "[reverie] enabled ${PLUGIN_ID}; restarting WanGP"
+    echo "[reverie] enabled ${PLUGIN_ID} and its defaults; restarting WanGP"
     if [[ "\$conf_changed" == "yes" ]]; then supervisorctl update wan2gp; else supervisorctl restart wan2gp; fi
     sleep 15
     wait_for_wangp
