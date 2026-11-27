@@ -111,12 +111,13 @@
     {
       "name": "Dark Beast 3.0",
       "link": "https://civitai.com/models/2242173?modelVersionId=3173268",
-      "base": "krea2_raw",
+      "base": "krea2_turbo",
       "tags": [
         "civitai",
-        "dark"
+        "dark",
+        "fast"
       ],
-      "note": "Dark Beast 3 (黑兽3.0), version 3173268: a dark-aesthetic Krea 2 fine-tune. Runs on Krea 2 RAW (about 52 steps)."
+      "note": "Dark Beast 3 (黑兽3.0), version 3173268: a dark-aesthetic fine-tune of Krea 2 Turbo (8 steps). Downloads the FP8 file (12.5 GB)."
     },
     {
       "name": "Dark Beast 5C K2T",
@@ -127,7 +128,7 @@
         "dark",
         "fast"
       ],
-      "note": "Dark Beast 5C K2T, version 3365025: the Krea 2 Turbo version. Runs on Krea 2 Turbo (8 steps)."
+      "note": "Dark Beast 5C K2T, version 3365025: on Krea 2 Turbo (8 steps). Downloads the FP8 file (12.5 GB)."
     },
     {
       "name": "BF95 Krea2 Dark Realism",
@@ -138,7 +139,7 @@
         "dark",
         "fast"
       ],
-      "note": "By blackfish95: a dark-realism merge built on Krea 2 Turbo (Civitai lists it as Krea 2). Runs on Krea 2 Turbo (8 steps); latest version."
+      "note": "By blackfish95: a dark-realism merge built on Krea 2 Turbo (Civitai lists it as Krea 2). Runs on Krea 2 Turbo (8 steps); latest version (FP8, 12.5 GB)."
     }
   ],
   "video": [
