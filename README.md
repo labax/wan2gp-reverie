@@ -14,6 +14,8 @@ WanGP, uses WanGP's queue, models and memory management, and is served behind Wa
 * **Models**: **your list starts empty**: nothing is installed until you add it.
   * **Suggestions**: curated WanGP models (FLUX 3 Klein, FLUX.2, FLUX.1, Chroma, Wan 2.2, plus two experimental
     uncensored klein variants). Adding one only lists it; WanGP downloads it the first time you generate with it.
+  * **Civitai suggestions**: Dark Beast 3.0 (on Krea 2 RAW), Dark Beast 5C K2T and BF95 Krea2 Dark Realism (on Krea 2
+    Turbo). *Add & download* fetches the checkpoint like *Add a model* does, so it needs `CIVITAI_TOKEN`.
   * **Add a model from Hugging Face or Civitai**: paste a checkpoint link and pick the WanGP model it's built on.
     Reverie downloads it (resumable, with `HF_TOKEN` / `CIVITAI_TOKEN`) into `ckpts/reverie/<model>/` and writes a
     WanGP finetune definition, so it appears in WanGP too. Wan 2.2 14B bases take an optional second (low-noise)

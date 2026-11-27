@@ -244,12 +244,13 @@ function renderSuggestions() {
   $("#suggestion-cards").replaceChildren(...list.map(m => el("div", { class: "mcard" },
     el("h4", {}, m.name, el("span", { class: "badge" + (m.kind === "video" ? " video" : ""), text: m.kind })),
     el("div", { class: "desc", text: m.note }),
-    el("div", { class: "facts" }, el("span", { text: m.id }), m.tags.map(t => el("span", { class: "t-" + t, text: t }))),
+    el("div", { class: "facts" }, el("span", { text: m.link ? `${m.source} · on ${m.base_name}` : m.id }), m.tags.map(t => el("span", { class: "t-" + t, text: t }))),
+    m.needs_token ? el("div", { class: "hint warn-text", text: "Civitai usually needs CIVITAI_TOKEN in your Vast account's environment variables to download." }) : null,
     el("div", { class: "acts" }, m.available_in_wangp
-      ? el("button", { class: "btn go", text: "Add to my models", onclick: async () => {
+      ? el("button", { class: "btn go", text: m.link ? "Add & download" : "Add to my models", onclick: async () => {
           try { await api("models/suggested", { method: "POST", body: { id: m.id } }); toast(`${m.name} added`); refreshModels.sig = null; await refreshModels(); loadSuggestions(); }
           catch (e) { toast(e.message, true); } } })
-      : el("span", { class: "state", text: "Not in this WanGP version" })))));
+      : el("span", { class: "state", text: m.link ? `Needs ${m.base_name}, which this WanGP version doesn't have` : "Not in this WanGP version" })))));
   if (!list.length) $("#suggestion-cards").append(el("p", { class: "hint", text: "All suggestions are in your list." }));
 }
 $$("#model-filters .chip").forEach(c => c.onclick = () => { S.modelFilter = c.dataset.filter; $$("#model-filters .chip").forEach(x => x.classList.toggle("active", x === c)); renderSuggestions(); });

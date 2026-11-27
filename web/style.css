@@ -205,3 +205,5 @@ textarea.enhancing { opacity: .6; }
 .llm-compose textarea { flex: 1; resize: vertical; min-height: 52px; }
 #llm-sys { width: 100%; font-size: 12px; }
 @media (max-width: 900px) { .llm-msgs { max-height: 65vh; } }
+
+.warn-text { color: var(--warn, #e0a040); }

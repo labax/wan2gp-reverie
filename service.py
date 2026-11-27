@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import os
 import re
 import shutil
 import threading
@@ -222,11 +223,29 @@ class ReverieService:
         session = self._session_or_none()
         return [self._describe(kind, e, session) for kind, e in self.entries()]
 
+    @staticmethod
+    def custom_id(name: str) -> str:
+        slug = re.sub(r"[^a-z0-9]+", "_", name.lower()).strip("_")[:60] or "model"
+        return f"reverie_custom_{slug}"
+
+    def _link_suggestion(self, kind: str, e: dict) -> dict:
+        base = self.model_def(e["base"])
+        civitai = "civitai.com" in e["link"]
+        return {"id": self.custom_id(e["name"]), "kind": kind, "tags": e.get("tags", []), "note": e.get("note", ""),
+                "name": e["name"], "available_in_wangp": base is not None, "link": e["link"], "base": e["base"],
+                "base_name": (base or {}).get("name", e["base"]), "source": "Civitai" if civitai else "Hugging Face",
+                "needs_token": civitai and not os.environ.get("CIVITAI_TOKEN")}
+
     def suggestions(self) -> list[dict]:
         have = {e["id"] for e in self.user_models}
         out = []
         for kind in ("image", "video"):
             for e in self.suggested.get(kind, []):
+                if e.get("link"):
+                    item = self._link_suggestion(kind, e)
+                    if item["id"] not in have:
+                        out.append(item)
+                    continue
                 if e["id"] in have:
                     continue
                 md = self.model_def(e["id"])
@@ -237,7 +256,15 @@ class ReverieService:
     def add_suggestion(self, model_id: str) -> dict:
         for kind in ("image", "video"):
             for e in self.suggested.get(kind, []):
-                if e["id"] != model_id:
+                if e.get("link") and self.custom_id(e["name"]) == model_id:
+                    if any(u["id"] == model_id for u in self.user_models):
+                        return e
+                    entry = self.add_custom(e["name"], e["base"], e["link"])
+                    with self._models_lock:  # keep the suggestion's description and tags on the user's entry
+                        entry.update(tags=["custom", *e.get("tags", [])], note=e.get("note", entry["note"]))
+                        self._save_models()
+                    return entry
+                if e.get("id") != model_id:
                     continue
                 if any(u["id"] == model_id for u in self.user_models):
                     return e
@@ -293,8 +320,7 @@ class ReverieService:
         base = self.model_def(base_id)
         if base is None:
             raise ValueError(f"WanGP doesn't know the base model {base_id!r}")
-        slug = re.sub(r"[^a-z0-9]+", "_", name.lower()).strip("_")[:60] or "model"
-        model_id = f"reverie_custom_{slug}"
+        model_id = self.custom_id(name)
         if any(u["id"] == model_id for u in self.user_models) or self.model_def(model_id) is not None:
             raise ValueError("a model with that name already exists")
         kind = "video" if self._outputs_video(base_id) else "image"

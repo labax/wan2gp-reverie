@@ -1,5 +1,5 @@
 {
-  "_comment": "Suggested WanGP models offered in Reverie's Models tab. Nothing here is installed: a suggestion joins your list when you click Add, and WanGP downloads it the first time you generate with it. 'finetune' names a model definition in finetunes/ that Reverie copies into WanGP when the suggestion is added.",
+  "_comment": "Suggested WanGP models offered in Reverie's Models tab. Nothing here is installed: a suggestion joins your list when you click Add, and WanGP downloads it the first time you generate with it. 'finetune' names a model definition in finetunes/ that Reverie copies into WanGP when the suggestion is added. Entries with \"link\" are Civitai / Hugging Face checkpoints: adding one downloads it and plugs it into \"base\" (a WanGP model id), like Models > Add a model.",
   "image": [
     {
       "id": "flux3_klein",
@@ -107,6 +107,38 @@
       "note": "klein 9B with ponpoke's abliterated Qwen3-8B encoder (GGUF Q8, gated on HF). Added by Reverie.",
       "finetune": "reverie_flux2_klein_9b_uncensored.json",
       "name": "Flux 2 Klein 9B Uncensored (abliterated encoder)"
+    },
+    {
+      "name": "Dark Beast 3.0",
+      "link": "https://civitai.com/models/2242173?modelVersionId=3173268",
+      "base": "krea2_raw",
+      "tags": [
+        "civitai",
+        "dark"
+      ],
+      "note": "Dark Beast 3 (黑兽3.0), version 3173268: a dark-aesthetic Krea 2 fine-tune. Runs on Krea 2 RAW (about 52 steps)."
+    },
+    {
+      "name": "Dark Beast 5C K2T",
+      "link": "https://civitai.com/models/2242173?modelVersionId=3365025",
+      "base": "krea2_turbo",
+      "tags": [
+        "civitai",
+        "dark",
+        "fast"
+      ],
+      "note": "Dark Beast 5C K2T, version 3365025: the Krea 2 Turbo version. Runs on Krea 2 Turbo (8 steps)."
+    },
+    {
+      "name": "BF95 Krea2 Dark Realism",
+      "link": "https://civitai.com/models/2750144/bf95-krea2-dark-realism",
+      "base": "krea2_turbo",
+      "tags": [
+        "civitai",
+        "dark",
+        "fast"
+      ],
+      "note": "By blackfish95: a dark-realism merge built on Krea 2 Turbo (Civitai lists it as Krea 2). Runs on Krea 2 Turbo (8 steps); latest version."
     }
   ],
   "video": [
