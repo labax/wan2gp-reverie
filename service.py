@@ -230,7 +230,7 @@ class ReverieService:
 
     def _link_suggestion(self, kind: str, e: dict) -> dict:
         base = self.model_def(e["base"])
-        civitai = "civitai.com" in e["link"]
+        civitai = "civitai.com" in e["link"] or "civitai.red" in e["link"]
         return {"id": self.custom_id(e["name"]), "kind": kind, "tags": e.get("tags", []), "note": e.get("note", ""),
                 "name": e["name"], "available_in_wangp": base is not None, "link": e["link"], "base": e["base"],
                 "base_name": (base or {}).get("name", e["base"]), "source": "Civitai" if civitai else "Hugging Face",

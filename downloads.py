@@ -54,23 +54,37 @@ def resolve_url(url: str) -> str:
         if "/resolve/" not in path:
             raise ValueError("link to a file on Hugging Face (open the file, then copy its link), not to the whole repository")
         return f"https://huggingface.co{path}"
-    if host.endswith("civitai.com"):
+    if _is_civitai(host):
+        site = "civitai.red" if host.endswith("civitai.red") else "civitai.com"  # .red hosts the mature models
         if p.path.startswith("/api/download/models/"):
             return url
         m = re.match(r"^/models/(\d+)", p.path)
         if m:
             version = parse_qs(p.query).get("modelVersionId", [None])[0]
             if not version:
-                r = httpx.get(_with_token(f"https://civitai.com/api/v1/models/{m.group(1)}"), headers=_auth(url), timeout=30, follow_redirects=True)
+                r = httpx.get(_with_token(f"https://{site}/api/v1/models/{m.group(1)}"), headers=_auth(url), timeout=30, follow_redirects=True)
                 if r.status_code >= 400:
                     raise ValueError(_friendly(r.status_code, url) + (f" Civitai says: {_reason(r)}" if _reason(r) else ""))
                 versions = r.json().get("modelVersions") or []
                 if not versions:
                     raise ValueError("that Civitai model has no downloadable version")
                 version = versions[0]["id"]
-            return f"https://civitai.com/api/download/models/{version}"
+            return f"https://{site}/api/download/models/{version}"
         raise ValueError("paste a Civitai model page link or a download link")
     return url
+
+
+def _is_civitai(host: str) -> bool:
+    return host.endswith("civitai.com") or host.endswith("civitai.red")
+
+
+def _civitai_mirror(url: str) -> str | None:
+    """civitai.com refuses mature models; civitai.red serves them with the same API and account."""
+    p = urlparse(url)
+    host = (p.hostname or "").lower()
+    if host.endswith("civitai.com"):
+        return p._replace(netloc="civitai.red").geturl()
+    return None
 
 
 def _token(name: str) -> str:
@@ -82,7 +96,7 @@ def _auth(url: str) -> dict:
     host = (urlparse(url).hostname or "").lower()
     if host.endswith("huggingface.co") and _token("HF_TOKEN"):
         return {"Authorization": f"Bearer {_token('HF_TOKEN')}"}
-    if host.endswith("civitai.com") and _token("CIVITAI_TOKEN"):
+    if _is_civitai(host) and _token("CIVITAI_TOKEN"):
         return {"Authorization": f"Bearer {_token('CIVITAI_TOKEN')}"}
     return {}
 
@@ -90,7 +104,7 @@ def _auth(url: str) -> dict:
 def _with_token(url: str) -> str:
     """Civitai also takes the API key as ?token=, the form its own download docs use; send both."""
     p = urlparse(url)
-    if not (p.hostname or "").lower().endswith("civitai.com") or not _token("CIVITAI_TOKEN") or "token=" in p.query:
+    if not _is_civitai((p.hostname or "").lower()) or not _token("CIVITAI_TOKEN") or "token=" in p.query:
         return url
     return url + ("&" if p.query else "?") + "token=" + _token("CIVITAI_TOKEN")
 
@@ -180,7 +194,15 @@ class Downloader:
             req_headers = dict(headers)
             if offset:
                 req_headers["Range"] = f"bytes={offset}-"
-            with client.stream("GET", _with_token(url), headers=req_headers) as r:
+            candidates = [url] + ([_civitai_mirror(url)] if _civitai_mirror(url) else [])
+            for i, candidate in enumerate(candidates):
+                r = client.send(client.build_request("GET", _with_token(candidate), headers=req_headers), stream=True)
+                if r.status_code in (401, 403) and i + 1 < len(candidates):
+                    r.close()  # try civitai.red, where the mature models are
+                    continue
+                url = candidate
+                break
+            try:
                 if r.status_code == 416 and name:
                     (folder / (name + ".part")).replace(folder / name)
                     d.dest = str(folder / name)
@@ -214,6 +236,8 @@ class Downloader:
                         if time.monotonic() - t0 >= 1.0:
                             d.speed = (d.downloaded - b0) / (time.monotonic() - t0)
                             t0, b0 = time.monotonic(), d.downloaded
+            finally:
+                r.close()
             if length and d.downloaded < d.total:
                 raise RuntimeError("the connection dropped; press Retry to resume")
             part.replace(folder / name)
