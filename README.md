@@ -8,8 +8,9 @@ WanGP, uses WanGP's queue, models and memory management, and is served behind Wa
 
 * **Create**: model, prompt, aspect, count, optional LLM prompt enhancement. FLUX.2 / FLUX 3 models also take a
   reference image for edits. ▶ Animate sends any result (or an uploaded picture) to a Wan 2.2 image-to-video model.
-* **Chat**: a direct conversation with the LLM engine configured in WanGP (through Deepy), in Deepy's own chat
-  window. Attach images or videos with 💬, then send the last reply straight to the image or motion prompt.
+* **Chat**: a direct conversation with Reverie's prompt-writer LLM (Gemma 4 31B Grand Horror X by default, see
+  below), or with WanGP's Deepy when that LLM isn't installed. Attach results with 💬, then send the last reply
+  straight to the image or motion prompt.
 * **Models**: **your list starts empty**: nothing is installed until you add it.
   * **Suggestions**: curated WanGP models (FLUX 3 Klein, FLUX.2, FLUX.1, Chroma, Wan 2.2, plus two experimental
     uncensored klein variants). Adding one only lists it; WanGP downloads it the first time you generate with it.
@@ -25,7 +26,31 @@ WanGP, uses WanGP's queue, models and memory management, and is served behind Wa
 
 Open it from WanGP's app bar, or at `/reverie/` on your WanGP address (full screen).
 
-## LLM: chat and prompt enhancement
+## Prompt-writer LLM (Gemma via llama.cpp)
+
+On Vast, the setup script installs a CUDA build of llama.cpp's server and downloads one GGUF model in the background
+(`vast/llm-setup.sh`): by default **Gemma 4 31B Grand Horror X INTENSE (Q4_K_M, about 19 GB)**. Once it's there,
+Reverie's ✨ Enhance button, the *Enhance prompt* checkboxes and the Chat tab all use it.
+
+It shares the GPU with WanGP without needing a bigger card. When the model is needed, Reverie takes WanGP's GPU lock
+(waiting for a running generation), moves WanGP's models out of VRAM (they stay in RAM) and starts the server. It stops
+the server and gives the GPU back after 90 s idle, or within a second when a generation is queued. The first message
+after a pause waits for the model to load.
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `REVERIE_LLM_MODEL` | Gemma 4 31B Grand Horror X, `Q4_K_M` | Hugging Face GGUF `owner/repo:QUANT`; empty turns it off (back to WanGP's enhancer and Deepy) |
+| `REVERIE_CHAT_SYSTEM_B64` | a generic prompt-writer prompt | the Chat tab's instructions, base64-encoded (`REVERIE_CHAT_SYSTEM` for plain text); editable in Chat → *Instructions for the model* |
+| `REVERIE_LLM_IDLE` | `90` | seconds before an idle model is unloaded |
+| `REVERIE_LLM_CTX` | `16384` | context length |
+| `REVERIE_LLM_ARGS` |  | extra `llama-server` arguments |
+| `REVERIE_LLAMA_CPP_VERSION` | `b11876-mix-ec42614` | build of [unslothai/llama.cpp](https://github.com/unslothai/llama.cpp) (the one Vast's llama.cpp image uses) |
+
+Enhancing uses neutral rewrite instructions and no thinking, so it's quick; chat lets the model think and shows its
+thinking folded above each answer. The model reads text only: an attached result is sent as its prompt and settings.
+Setup progress is in `/var/log/reverie-llm.log`; the server's own log is `<WanGP settings>/reverie/llm-server.log`.
+
+## WanGP's enhancer and Deepy (without the LLM)
 
 Both use the engine chosen in WanGP's **Configuration → Prompt Enhancer / Deepy** (called *Deepy / Prompt Enhancer* in newer WanGP):
 

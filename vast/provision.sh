@@ -4,7 +4,10 @@
 #   REVERIE_REPO  git URL of this plugin (default below)
 #   REVERIE_REF   branch / tag to install (default: main)
 #   REVERIE_AUTO_ENHANCE  1 (default) sets WanGP's prompt enhancer to run automatically on generation, once
-# No models are installed or downloaded here: you add the ones you want in Reverie's Models tab.
+#   REVERIE_LLM_MODEL     prompt-writer LLM for Reverie's Enhance and Chat, "owner/repo:QUANT" (see vast/llm-setup.sh);
+#                         empty disables it and Reverie uses WanGP's own prompt enhancer and Deepy
+# No image or video models are downloaded here: you add the ones you want in Reverie's Models tab. The prompt-writer
+# LLM (about 19 GB by default) downloads in the background; Reverie loads it on the GPU only while it needs it.
 set -euo pipefail
 
 WANGP_DIR="${WORKSPACE:-/workspace}/Wan2GP"
@@ -108,4 +111,5 @@ echo "[reverie] done"
 EOF
 chmod +x /opt/reverie-enable.sh
 nohup setsid /opt/reverie-enable.sh > /var/log/reverie-enable.log 2>&1 < /dev/null &
+nohup setsid bash "${PLUGIN_DIR}/vast/llm-setup.sh" > /var/log/reverie-llm.log 2>&1 < /dev/null &
 echo "[reverie] installed; WanGP will show Reverie in its app bar (or open /reverie/ on the WanGP URL)"

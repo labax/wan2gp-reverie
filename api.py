@@ -80,6 +80,15 @@ class EnhanceIn(BaseModel):
     text: str = Field(..., max_length=8000)
 
 
+class LLMChatIn(BaseModel):
+    text: str = Field(min_length=1, max_length=20000)
+    attach: list[Ref] = []
+
+
+class SystemPromptIn(BaseModel):
+    text: str = Field("", max_length=60000)  # empty: back to the template's instructions
+
+
 class ChatIn(BaseModel):
     text: str = Field(min_length=1, max_length=20000)
     attach: list[Ref] = []
@@ -140,7 +149,7 @@ def create_app(service: ReverieService) -> FastAPI:
             ready = False
         return {"ready": ready, "gpu": gpu, **service.disk(), "hf_token": bool(os.environ.get("HF_TOKEN")),
                 "civitai_token": bool(os.environ.get("CIVITAI_TOKEN")), "aspects": list(ASPECTS),
-                "enhancer": service.enhancer_state(), "chat": service.chat.availability()}
+                "enhancer": service.enhancer_state(), "chat": service.chat.availability(), "llm": service.llm.status()}
 
     # ------------------------------------------------------ enhance on demand
     @app.post("/api/enhance")
@@ -160,6 +169,59 @@ def create_app(service: ReverieService) -> FastAPI:
     def enhance_cancel():
         service.cancel_enhance()
         return service.enhance_status()
+
+    # -------------------------------------------------- chat with the LLM
+    def _llm_call(fn, *args):
+        try:
+            return fn(*args)
+        except ValueError as e:
+            raise HTTPException(400, str(e)) from e
+        except RuntimeError as e:
+            raise HTTPException(409, str(e)) from e
+        except FileNotFoundError as e:
+            raise HTTPException(404, "No such chat") from e
+
+    @app.get("/api/llmchat")
+    def llmchat_state():
+        return _llm_call(service.llm_chat.state)
+
+    @app.post("/api/llmchat/send")
+    def llmchat_send(body: LLMChatIn):
+        if not service.llm.available():
+            raise HTTPException(409, "The prompt-writer model isn't ready yet.")
+        _llm_call(service.llm_chat.send, body.text, [r.model_dump() for r in body.attach])
+        return service.llm_chat.state()
+
+    @app.post("/api/llmchat/stop")
+    def llmchat_stop():
+        service.llm_chat.stop()
+        return {"ok": True}
+
+    @app.post("/api/llmchat/new")
+    def llmchat_new():
+        if service.llm_chat.busy():
+            raise HTTPException(409, "Wait for the reply, or press Stop, before starting a new chat.")
+        service.llm_chat.new()
+        return service.llm_chat.state()
+
+    @app.post("/api/llmchat/open")
+    def llmchat_open(body: ModelId):
+        _llm_call(service.llm_chat.open, body.id)
+        return service.llm_chat.state()
+
+    @app.delete("/api/llmchat/{sid}")
+    def llmchat_delete(sid: str):
+        _llm_call(service.llm_chat.delete, sid)
+        return service.llm_chat.state()
+
+    @app.get("/api/llmchat/system")
+    def llmchat_system():
+        return {"text": service.llm_chat.system_prompt()}
+
+    @app.put("/api/llmchat/system")
+    def llmchat_set_system(body: SystemPromptIn):
+        service.llm_chat.set_system_prompt(body.text)
+        return {"text": service.llm_chat.system_prompt()}
 
     @app.get("/api/models")
     def models():

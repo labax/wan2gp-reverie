@@ -205,12 +205,20 @@
     <div class="chat-main">
       <div class="warn hidden" id="chat-unavail"></div>
       <div id="chat-frame-wrap"></div>
+      <div id="llm-chat" class="llm-chat hidden">
+        <div id="llm-msgs" class="llm-msgs"></div>
+        <form id="llm-form" class="llm-compose">
+          <textarea id="llm-input" rows="3" placeholder="Ask for an idea or a prompt… (Enter sends, Shift+Enter adds a line)"></textarea>
+          <button class="btn go" id="llm-send" type="submit">Send</button>
+        </form>
+      </div>
     </div>
     <aside class="panel chat-side">
       <p class="hint" id="chat-engine"></p>
       <div class="row2">
         <select id="chat-sessions"></select>
         <button class="btn" id="chat-new" type="button">New chat</button>
+        <button class="btn danger hidden" id="llm-del" type="button" title="Delete this chat">Delete</button>
       </div>
       <div id="chat-status" class="hint"></div>
       <button class="btn danger hidden" id="chat-stop" type="button">Stop</button>
@@ -221,10 +229,20 @@
       <span class="lbl">Quick asks</span>
       <div class="quick">
         <button class="btn" type="button" data-q="Write a detailed FLUX image prompt from this idea: ">Image prompt from an idea…</button>
-        <button class="btn" type="button" data-q="Describe the attached image in one dense paragraph I can reuse as an image prompt.">Describe attached image</button>
+        <button class="btn" type="button" data-q="Describe the attached image in one dense paragraph I can reuse as an image prompt." data-q-llm="Write three variations of the attached image's prompt, each changing the camera angle and lighting: " data-label-llm="Variations of attached">Describe attached image</button>
         <button class="btn" type="button" data-q="Write a Wan 2.2 motion prompt for the attached image: camera movement, subject motion and atmosphere, 5 seconds.">Motion prompt for attached</button>
       </div>
       <p class="hint">Quick asks go into the chat box: finish the sentence there and press Enter.</p>
+
+      <details id="llm-sys-wrap" class="hidden">
+        <summary class="lbl">Instructions for the model</summary>
+        <textarea id="llm-sys" rows="10"></textarea>
+        <div class="row2">
+          <button class="btn" id="llm-sys-save" type="button">Save</button>
+          <button class="btn" id="llm-sys-reset" type="button" title="Back to the template's instructions">Reset</button>
+        </div>
+        <p class="hint">Applies to every chat on this instance, from the next message.</p>
+      </details>
 
       <span class="lbl">Last reply</span>
       <div class="reply" id="chat-reply"><span class="hint">Nothing yet.</span></div>

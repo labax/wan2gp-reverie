@@ -90,8 +90,12 @@ async function refreshSystem() {
     $("#disk").textContent = `Disk: ${s.disk_free_gb} GB free of ${s.disk_total_gb} GB`;
     $("#not-ready").classList.toggle("hidden", s.ready);
     const e = s.enhancer || {};
-    const msg = !e.enabled ? "WanGP's prompt enhancer is off: pick an engine in WanGP → Configuration → Prompt Enhancer / Deepy."
-      : !e.automatic ? "✨ Enhance works now. To also enhance while generating, set Prompt Enhancer Usage to “Manual Button + Automatic on Generation” in WanGP → Configuration → Prompt Enhancer / Deepy." : "";
+    const l = s.llm || {};
+    const llmNote = (l.state === "downloading" || l.state === "installing")
+      ? ` ${l.model || "The prompt-writer model"} is ${l.state === "installing" ? "installing" : `downloading${l.progress != null ? ` (${Math.round(l.progress * 100)}%)` : ""}`}; Reverie enhances with it once it's ready.` : "";
+    const msg = e.engine === "llm" ? ""
+      : (!e.enabled ? "WanGP's prompt enhancer is off: pick an engine in WanGP → Configuration → Prompt Enhancer / Deepy."
+      : !e.automatic ? "✨ Enhance works now. To also enhance while generating, set Prompt Enhancer Usage to “Manual Button + Automatic on Generation” in WanGP → Configuration → Prompt Enhancer / Deepy." : "") + llmNote;
     $$(".enh-hint").forEach(h => { h.textContent = msg; h.classList.toggle("hidden", !msg); });
     S.enhDefaults = S.enhDefaults || {};
     ["img", "vid"].forEach(p => {
@@ -552,8 +556,104 @@ document.addEventListener("keydown", e => { if (e.key === "Escape") $("#lightbox
 
 // ------------------------------------------------------------------- chat
 // Deepy's own chat window (served by WanGP) shows the conversation; Reverie runs each message as a Deepy job.
+// ------------------------------------------------ chat with the prompt-writer LLM
+// Used instead of Deepy when Reverie's own LLM (Gemma via llama.cpp) is installed on the instance.
+const LLMChat = (() => {
+  let timer = null, lastSig = "", sysLoaded = false;
+  const busyStates = ["waiting", "loading", "thinking", "writing"];
+  const nearBottom = box => box.scrollHeight - box.scrollTop - box.clientHeight < 80;
+
+  function bubble(m) {
+    const kids = [];
+    if (m.role === "user" && m.attached) kids.push(el("div", { class: "meta", text: `${m.attached} attachment${m.attached > 1 ? "s" : ""} sent as text` }));
+    if (m.reasoning) kids.push(el("details", {}, el("summary", { text: "Thinking" }), document.createTextNode(m.reasoning)));
+    kids.push(document.createTextNode(m.role === "user" ? (m.shown ?? m.content) : m.content));
+    if (m.stopped) kids.push(el("div", { class: "meta", text: "Stopped" }));
+    return el("div", { class: `msg ${m.role}` }, ...kids);
+  }
+
+  function render(st) {
+    const live = st.live || {}, busy = busyStates.includes(live.state) && live.sid === st.id;
+    const sig = JSON.stringify([st.id, st.messages.length, live.state, live.content, live.reasoning, live.stage]);
+    const box = $("#llm-msgs");
+    if (sig !== lastSig) {
+      lastSig = sig;
+      const stick = nearBottom(box);
+      const nodes = st.messages.map(bubble);
+      if (busy) {
+        const kids = [];
+        if (live.reasoning) kids.push(el("details", { open: !live.content }, el("summary", { text: "Thinking…" }), document.createTextNode(live.reasoning)));
+        kids.push(live.content ? document.createTextNode(live.content) : el("span", { class: "live", text: live.stage || "…" }));
+        nodes.push(el("div", { class: "msg assistant" }, ...kids));
+      }
+      if (!nodes.length) nodes.push(el("div", { class: "llm-empty", text: "Ask for ideas or prompts. Attach a result with 💬 to talk about it: its prompt and settings are sent along (the model reads text, not pixels)." }));
+      box.replaceChildren(...nodes);
+      if (stick || busy) box.scrollTop = box.scrollHeight;
+    }
+    const status = live.sid !== st.id ? "" : busy ? live.stage || "" : live.state === "error" ? `Error: ${shortErr(live.error || "")}` : live.state === "cancelled" ? "Stopped." : "";
+    $("#chat-status").textContent = status;
+    $("#chat-stop").classList.toggle("hidden", !busy);
+    $("#llm-send").disabled = busy;
+    const last = [...st.messages].reverse().find(m => m.role === "assistant");
+    const reply = (last?.content || "").trim();
+    $("#chat-reply").replaceChildren(reply ? document.createTextNode(reply) : el("span", { class: "hint", text: "Nothing yet." }));
+    $("#use-img").disabled = $("#use-vid").disabled = !reply || busy;
+    const sel = $("#chat-sessions");
+    if (document.activeElement !== sel) sel.replaceChildren(...st.sessions.map(x => el("option", { value: x.id, text: x.title, selected: x.current })));
+    return busy;
+  }
+
+  async function poll() {
+    clearTimeout(timer);
+    let busy = false;
+    try { busy = render(await api("llmchat")); } catch { /* WanGP busy */ }
+    if (S.view === "chat" || busy) timer = setTimeout(poll, busy ? 500 : 5000);
+  }
+
+  async function send(text) {
+    text = (text || "").trim();
+    if (!text) return;
+    try {
+      render(await api("llmchat/send", { method: "POST", body: { text, attach: S.attach.map(({ job, index, upload }) => ({ job, index, upload })) } }));
+      $("#llm-input").value = ""; S.attach = []; Chat.renderAttach(); poll();
+    } catch (e) { toast(e.message, true); }
+  }
+
+  async function loadSystem(force = false) {
+    if (sysLoaded && !force) return;
+    try { $("#llm-sys").value = (await api("llmchat/system")).text; sysLoaded = true; } catch { /* later */ }
+  }
+
+  $("#llm-form").onsubmit = e => { e.preventDefault(); send($("#llm-input").value); };
+  $("#llm-input").addEventListener("keydown", e => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); send($("#llm-input").value); } });
+  $("#llm-del").onclick = async () => {
+    if (!confirm("Delete this chat? This can't be undone.")) return;
+    const sid = $("#chat-sessions").value;
+    try { render(await api(`llmchat/${encodeURIComponent(sid)}`, { method: "DELETE" })); } catch (e) { toast(e.message, true); }
+  };
+  $("#llm-sys-save").onclick = async () => {
+    try { $("#llm-sys").value = (await api("llmchat/system", { method: "PUT", body: { text: $("#llm-sys").value } })).text; toast("Instructions saved"); }
+    catch (e) { toast(e.message, true); }
+  };
+  $("#llm-sys-reset").onclick = async () => {
+    try { $("#llm-sys").value = (await api("llmchat/system", { method: "PUT", body: { text: "" } })).text; toast("Back to the template's instructions"); }
+    catch (e) { toast(e.message, true); }
+  };
+
+  return {
+    show() { loadSystem(); poll(); setTimeout(() => $("#llm-input").focus(), 50); },
+    poll, send,
+    async newChat() { try { lastSig = ""; render(await api("llmchat/new", { method: "POST" })); } catch (e) { toast(e.message, true); } },
+    async open(id) { try { lastSig = ""; render(await api("llmchat/open", { method: "POST", body: { id } })); } catch (e) { toast(e.message, true); poll(); } },
+    stop() { api("llmchat/stop", { method: "POST" }).then(poll).catch(() => {}); },
+    quick(q) { const i = $("#llm-input"); i.value = q; i.focus(); i.setSelectionRange(q.length, q.length); },
+  };
+})();
+
 const Chat = (() => {
   let frame = null, view = null, after = 0, since = 0, timer = null, avail = null, lastStatus = "", loading = false;
+  const llmMode = () => !!(S.system && S.system.llm && S.system.llm.available);
+  let wasLlm = false;
   const WINDOW = "../deepy/window?contour=0&wide=1&avatars=0&theme=dark";
 
   async function load(full = false) {
@@ -591,6 +691,7 @@ const Chat = (() => {
 
   async function poll() {
     clearTimeout(timer);
+    if (llmMode()) return;
     let busy = false;
     try {
       const st = await api(`chat?since=${since}`);
@@ -619,10 +720,11 @@ const Chat = (() => {
       el("button", { type: "button", text: "×", onclick: () => { S.attach.splice(i, 1); renderAttach(); } }))));
   }
 
-  $("#chat-new").onclick = async () => { try { await api("chat/new", { method: "POST" }); after = 0; since = 0; load(true); poll(); } catch (e) { toast(e.message, true); } };
-  $("#chat-sessions").onchange = async e => { try { await api("chat/open", { method: "POST", body: { id: e.target.value } }); since = 0; load(true); poll(); } catch (err) { toast(err.message, true); } };
-  $("#chat-stop").onclick = () => api("chat/stop", { method: "POST" }).then(poll);
+  $("#chat-new").onclick = async () => { if (llmMode()) return LLMChat.newChat(); try { await api("chat/new", { method: "POST" }); after = 0; since = 0; load(true); poll(); } catch (e) { toast(e.message, true); } };
+  $("#chat-sessions").onchange = async e => { if (llmMode()) return LLMChat.open(e.target.value); try { await api("chat/open", { method: "POST", body: { id: e.target.value } }); since = 0; load(true); poll(); } catch (err) { toast(err.message, true); } };
+  $("#chat-stop").onclick = () => llmMode() ? LLMChat.stop() : api("chat/stop", { method: "POST" }).then(poll);
   $$(".quick .btn").forEach(b => b.onclick = () => {
+    if (llmMode()) return LLMChat.quick(b.dataset.qLlm || b.dataset.q);
     try {
       const input = frame?.contentDocument?.querySelector("textarea");
       if (input) { input.value = b.dataset.q; input.focus(); input.dispatchEvent(new Event("input", { bubbles: true })); return; }
@@ -632,15 +734,39 @@ const Chat = (() => {
   $("#use-img").onclick = () => { $("#img-prompt").value = $("#chat-reply").textContent.trim(); showView("create"); showStep("image"); toast("Pasted into the image prompt"); };
   $("#use-vid").onclick = () => { $("#vid-prompt").value = $("#chat-reply").textContent.trim(); showView("create"); showStep("video"); toast("Pasted into the motion prompt"); };
 
+  function applyMode() {
+    const llm = llmMode(), st = (S.system && S.system.llm) || {};
+    $("#llm-chat").classList.toggle("hidden", !llm);
+    $("#chat-frame-wrap").classList.toggle("hidden", llm);
+    $("#llm-sys-wrap").classList.toggle("hidden", !llm);
+    $("#llm-del").classList.toggle("hidden", !llm);
+    $$(".quick .btn").forEach(b => { b.dataset.label ??= b.textContent; b.textContent = llm && b.dataset.labelLlm ? b.dataset.labelLlm : b.dataset.label; });
+    return { llm, st };
+  }
+
   return {
-    show() { mount(); view?.shown?.(); poll(); },
+    show() { if (applyMode().llm) return LLMChat.show(); mount(); view?.shown?.(); poll(); },
+    renderAttach,
     attach(ref) { if (!S.attach.some(r => r.job === ref.job && r.index === ref.index && r.upload === ref.upload)) S.attach.push(ref); renderAttach(); },
     availability(a) {
+      const { llm, st } = applyMode();
+      const switched = llm !== wasLlm; wasLlm = llm;
+      if (switched && S.view === "chat") setTimeout(() => Chat.show(), 0);
+      if (llm) {
+        $("#chat-unavail").classList.add("hidden");
+        $("#chat-engine").textContent = `Chatting with ${st.model || "Reverie's prompt-writer model"}. It loads on the GPU when you send a message and unloads when idle or when a generation needs the GPU.`;
+        return;
+      }
       if (!a) return;
       avail = a;
+      if (st.state === "downloading" || st.state === "installing") {
+        a = { ...a };
+        $("#chat-engine").dataset.llm = `${st.model || "The prompt-writer model"} is ${st.state === "installing" ? "installing" : `downloading${st.progress != null ? ` (${Math.round(st.progress * 100)}%)` : ""}`}; chat uses Deepy until it's ready.`;
+      } else delete $("#chat-engine").dataset.llm;
       $("#chat-unavail").textContent = a.available ? "" : `Chat needs Deepy: ${a.reason || "it is not available"}. Choose an engine in WanGP → Configuration → Prompt Enhancer / Deepy.`;
       $("#chat-unavail").classList.toggle("hidden", !!a.available);
-      $("#chat-engine").textContent = a.available ? `Chatting with Deepy ${a.type === "prime" ? "Prime" : "Zero"}, on the LLM engine set in WanGP's Configuration → Prompt Enhancer / Deepy.` : "";
+      $("#chat-engine").textContent = (a.available ? `Chatting with Deepy ${a.type === "prime" ? "Prime" : "Zero"}, on the LLM engine set in WanGP's Configuration → Prompt Enhancer / Deepy.` : "")
+        + ($("#chat-engine").dataset.llm ? " " + $("#chat-engine").dataset.llm : "");
     },
   };
 })();

@@ -101,8 +101,13 @@ class ReverieService:
         self.downloads = Downloader()
         from .chat import ChatService
         self.chat = ChatService(plugin, data_dir, lambda: self._workspace_id())
+        from .llm import LLMManager
+        self.llm = LLMManager(plugin, data_dir)  # optional prompt-writer LLM (Gemma via llama.cpp), loaded on demand
+        from .gchat import LLMChat
+        self.llm_chat = LLMChat(self, data_dir)
         self.jobs: dict[str, Job] = {}
         self._handles: dict[str, Any] = {}
+        self._job_cancel: dict[str, threading.Event] = {}
         self._lock = threading.Lock()
         self._save_lock = threading.Lock()
         self._models_lock = threading.Lock()
@@ -458,7 +463,7 @@ class ReverieService:
     def _apply_enhancer(self, s: dict, md: dict, enhance: bool, with_image: bool) -> None:
         """Turn on WanGP's prompt enhancer for this task. It runs during generation when WanGP's enhancer is
         enabled in Automatic mode (Configuration > Deepy / Prompt Enhancer)."""
-        if not enhance:
+        if not enhance or self.llm.available():  # with Reverie's LLM, the job rewrites the prompt itself (_run)
             s["prompt_enhancer"] = ""
             return
         values = []
@@ -474,9 +479,13 @@ class ReverieService:
         s["prompt_enhancer"] = want
 
     def enhancer_state(self) -> dict:
+        llm = self.llm.status()
+        if llm.get("available"):  # Reverie enhances with its own LLM, whatever WanGP's enhancer settings are
+            return {"enabled": True, "automatic": True, "engine": "llm", "llm": llm}
         config = getattr(self.plugin, "server_config", None) or {}
         enabled = int(config.get("enhancer_enabled", 0) or 0) > 0
-        return {"enabled": enabled, "automatic": enabled and int(config.get("enhancer_mode", 1) or 0) == 0}
+        return {"enabled": enabled, "automatic": enabled and int(config.get("enhancer_mode", 1) or 0) == 0,
+                "engine": "wangp", "llm": llm}
 
     # ------------------------------------------------------ enhance on demand
     # The Enhance button rewrites the prompt in the box, so it can be read and edited before generating. It runs
@@ -544,8 +553,33 @@ class ReverieService:
             if self._enhance is task and task["state"] != "cancelled":
                 task.update(kw)
 
+    def _llm_rewrite(self, kind: str, text: str, **kw) -> str:
+        system = IMAGE_ENHANCE_INSTRUCTIONS if kind == "image" else MOTION_ENHANCE_INSTRUCTIONS
+        return self.llm.complete(system, text, thinking=False, max_tokens=700, temperature=0.7, **kw)
+
+    def _run_enhance_llm(self, task: dict, kind: str, text: str, cancel: threading.Event) -> None:
+        from .llm import Cancelled
+
+        def on_stage(stage: str) -> None:
+            self._set_enhance(task, state="waiting" if stage.startswith("Waiting") else "running", stage=stage)
+        try:
+            result = self._llm_rewrite(kind, text, cancel=cancel, on_stage=on_stage)
+            if not cancel.is_set():
+                self._set_enhance(task, state="done", stage="", text=result)
+        except Cancelled:
+            pass
+        except Exception as e:  # noqa: BLE001
+            self._set_enhance(task, state="error", stage="", error=str(e) or e.__class__.__name__)
+        finally:
+            with self._enhance_lock:
+                if task["state"] in ("waiting", "running") and cancel.is_set():
+                    task.update(state="cancelled", stage="")
+
     def _run_enhance(self, task: dict, kind: str, model_id: str, text: str, cancel: threading.Event) -> None:
         pid, state, locked = "reverie_enhance", None, False
+        if self.llm.available():
+            self._run_enhance_llm(task, kind, text, cancel)
+            return
         try:
             from shared.prompt_enhancer import in_process
             if not in_process.available():
@@ -608,6 +642,25 @@ class ReverieService:
 
     def _run(self, job: Job, settings: dict) -> None:
         try:
+            if job.params.get("enhance") and self.llm.available() and settings.get("prompt"):
+                from .llm import Cancelled
+                cancel = self._job_cancel.setdefault(job.id, threading.Event())
+                job.stage = "Enhancing the prompt with Gemma…"
+
+                def on_stage(stage: str) -> None:
+                    job.stage = f"Enhancing the prompt: {stage[0].lower()}{stage[1:]}" if stage else job.stage
+                try:
+                    kind = "image" if job.kind == "image" else "video"
+                    rewritten = self._llm_rewrite(kind, settings["prompt"], cancel=cancel, on_stage=on_stage, release_after=True)
+                except Cancelled:
+                    job.status = "cancelled"
+                    raise
+                settings = dict(settings, prompt=rewritten)
+                job.final_prompt = rewritten
+                job.stage = ""
+                if job.status == "cancelled":
+                    raise Cancelled()
+            self.llm.yield_gpu()  # the generation needs the GPU: unload the LLM if it is idle
             handle = self.session().submit_task(settings, callbacks=_Callbacks(job, self))
             self._handles[job.id] = handle
             if job.status == "cancelled":
@@ -616,7 +669,7 @@ class ReverieService:
             files = [str(f) for f in (getattr(result, "generated_files", None) or [])]
             job.outputs = [{"path": f, "media": "video" if f.lower().endswith(VIDEO_EXT) else "image",
                             "name": Path(f).name} for f in files]
-            if files and job.params.get("enhance"):
+            if files and job.params.get("enhance") and not job.final_prompt:
                 job.final_prompt = self._saved_prompt(files[0])
             errors = list(getattr(result, "errors", None) or [])
             if getattr(result, "success", False) and files:
@@ -626,7 +679,9 @@ class ReverieService:
                 job.status = "cancelled" if cancelled else ("done" if files else "error")
                 job.error = "; ".join(getattr(e, "message", str(e)) for e in errors)[:2000] or ("" if files else "finished without outputs")
         except Exception as e:  # noqa: BLE001
-            job.status, job.error = "error", str(e) or e.__class__.__name__
+            if job.status != "cancelled":
+                job.status, job.error = "error", str(e) or e.__class__.__name__
+        self._job_cancel.pop(job.id, None)
         job.progress = 1.0 if job.status == "done" else job.progress
         job.finished = time.time()
         self._handles.pop(job.id, None)
@@ -650,6 +705,8 @@ class ReverieService:
         job = self.jobs[job_id]
         if job.status in ("queued", "running"):
             job.status = "cancelled"
+            if job_id in self._job_cancel:
+                self._job_cancel[job_id].set()
             handle = self._handles.get(job_id)
             if handle is not None:
                 handle.cancel()
