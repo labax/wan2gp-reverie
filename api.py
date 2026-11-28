@@ -86,11 +86,12 @@ class LLMChatIn(BaseModel):
 
 
 class SystemPromptIn(BaseModel):
-    text: str = Field("", max_length=60000)  # empty: back to the template's instructions
+    text: str = Field("", max_length=60000)  # empty: back to the template's (or built-in) instructions
+    mode: str = Field("writer", pattern="^(writer|fashion|candid|plain)$")
 
 
 class ChatModeIn(BaseModel):
-    mode: str = Field(pattern="^(writer|plain)$")
+    mode: str = Field(pattern="^(writer|fashion|candid|plain)$")
 
 
 class ChatIn(BaseModel):
@@ -224,13 +225,13 @@ def create_app(service: ReverieService) -> FastAPI:
         return service.llm_chat.state()
 
     @app.get("/api/llmchat/system")
-    def llmchat_system():
-        return {"text": service.llm_chat.system_prompt()}
+    def llmchat_system(mode: str = "writer"):
+        return {"mode": mode, "text": _llm_call(service.llm_chat.system_prompt, mode)}
 
     @app.put("/api/llmchat/system")
     def llmchat_set_system(body: SystemPromptIn):
-        service.llm_chat.set_system_prompt(body.text)
-        return {"text": service.llm_chat.system_prompt()}
+        service.llm_chat.set_system_prompt(body.text, body.mode)
+        return {"mode": body.mode, "text": service.llm_chat.system_prompt(body.mode)}
 
     @app.get("/api/models")
     def models():

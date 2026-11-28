@@ -49,8 +49,17 @@ after a pause waits for the model to load.
 | `REVERIE_LLM_ARGS` |  | extra `llama-server` arguments |
 | `REVERIE_LLAMA_CPP_VERSION` | `b11876-mix-ec42614` | build of [unslothai/llama.cpp](https://github.com/unslothai/llama.cpp) (the one Vast's llama.cpp image uses) |
 
-The Chat tab has two modes, per conversation: **Prompt writer** (the instructions above) and **Plain chat** (an ordinary
-assistant; `REVERIE_CHAT_PLAIN_SYSTEM` overrides its one-line instructions). New chats start in the last mode used.
+The Chat tab has four modes, per conversation; new chats start in the last mode used:
+
+* **Prompt writer**: the instructions above (the template's).
+* **Fashion**: editorial, campaign and lookbook prompts (wardrobe, lighting setups, lenses, film stocks; `LOOKBOOK: N`,
+  `SHOTS: N`, `VARY: N`, `MOTION:`).
+* **Amateur / candid**: prompts that look like real snapshots (phone, disposable or old digicam, flash, imperfect
+  framing; `ERA: 2000s`, `VARY: N`, `MOTION:`).
+* **Plain chat**: an ordinary assistant.
+
+Each mode's instructions can be edited in the Chat tab, or set with `REVERIE_CHAT_FASHION_SYSTEM`,
+`REVERIE_CHAT_CANDID_SYSTEM` and `REVERIE_CHAT_PLAIN_SYSTEM`.
 
 Enhancing uses neutral rewrite instructions and no thinking, so it's quick; chat lets the model think and shows its
 thinking folded above each answer. The model reads text only: an attached result is sent as its prompt and settings.

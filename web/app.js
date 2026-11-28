@@ -560,7 +560,8 @@ document.addEventListener("keydown", e => { if (e.key === "Escape") $("#lightbox
 // ------------------------------------------------ chat with the prompt-writer LLM
 // Used instead of Deepy when Reverie's own LLM (Gemma via llama.cpp) is installed on the instance.
 const LLMChat = (() => {
-  let timer = null, lastSig = "", sysLoaded = false;
+  let timer = null, lastSig = "", sysMode = null;
+  const MODE_NAMES = { writer: "Prompt writer", fashion: "Fashion", candid: "Amateur / candid", plain: "Plain chat" };
   const busyStates = ["waiting", "loading", "thinking", "writing"];
   const nearBottom = box => box.scrollHeight - box.scrollTop - box.clientHeight < 80;
 
@@ -603,8 +604,13 @@ const LLMChat = (() => {
     if (document.activeElement !== sel) sel.replaceChildren(...st.sessions.map(x => el("option", { value: x.id, text: x.title, selected: x.current })));
     const mode = st.mode || "writer";
     $$("#llm-modes .chip").forEach(c => { c.classList.toggle("active", c.dataset.mode === mode); c.disabled = busy; });
-    $("#llm-sys-wrap").classList.toggle("hidden", mode !== "writer");
-    $("#llm-input").placeholder = mode === "plain" ? "Message Gemma… (Enter sends, Shift+Enter adds a line)" : "Ask for an idea or a prompt… (Enter sends, Shift+Enter adds a line)";
+    $("#llm-sys-wrap").classList.toggle("hidden", mode === "plain");
+    $("#llm-sys-title").textContent = `Instructions: ${MODE_NAMES[mode] || mode}`;
+    if (mode !== sysMode && mode !== "plain") loadSystem(mode);
+    $("#llm-input").placeholder = mode === "plain" ? "Message Gemma… (Enter sends, Shift+Enter adds a line)"
+      : mode === "fashion" ? "Describe a look, a shoot or a campaign… (Enter sends)"
+      : mode === "candid" ? "Describe a moment someone snapped… (Enter sends)"
+      : "Ask for an idea or a prompt… (Enter sends, Shift+Enter adds a line)";
     return busy;
   }
 
@@ -624,14 +630,14 @@ const LLMChat = (() => {
     } catch (e) { toast(e.message, true); }
   }
 
-  async function loadSystem(force = false) {
-    if (sysLoaded && !force) return;
-    try { $("#llm-sys").value = (await api("llmchat/system")).text; sysLoaded = true; } catch { /* later */ }
+  async function loadSystem(mode) {
+    sysMode = mode;
+    try { const r = await api(`llmchat/system?mode=${mode}`); if (sysMode === mode) $("#llm-sys").value = r.text; } catch { sysMode = null; }
   }
 
   $("#llm-form").onsubmit = e => { e.preventDefault(); send($("#llm-input").value); };
   $$("#llm-modes .chip").forEach(c => c.onclick = async () => {
-    try { render(await api("llmchat/mode", { method: "POST", body: { mode: c.dataset.mode } })); toast(c.dataset.mode === "plain" ? "Plain chat: no prompt-writer instructions" : "Prompt writer mode"); }
+    try { render(await api("llmchat/mode", { method: "POST", body: { mode: c.dataset.mode } })); toast(`${MODE_NAMES[c.dataset.mode]} mode`); }
     catch (e) { toast(e.message, true); }
   });
   $("#llm-input").addEventListener("keydown", e => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); send($("#llm-input").value); } });
@@ -641,16 +647,16 @@ const LLMChat = (() => {
     try { render(await api(`llmchat/${encodeURIComponent(sid)}`, { method: "DELETE" })); } catch (e) { toast(e.message, true); }
   };
   $("#llm-sys-save").onclick = async () => {
-    try { $("#llm-sys").value = (await api("llmchat/system", { method: "PUT", body: { text: $("#llm-sys").value } })).text; toast("Instructions saved"); }
+    try { $("#llm-sys").value = (await api("llmchat/system", { method: "PUT", body: { text: $("#llm-sys").value, mode: sysMode || "writer" } })).text; toast(`${MODE_NAMES[sysMode] || ""} instructions saved`); }
     catch (e) { toast(e.message, true); }
   };
   $("#llm-sys-reset").onclick = async () => {
-    try { $("#llm-sys").value = (await api("llmchat/system", { method: "PUT", body: { text: "" } })).text; toast("Back to the template's instructions"); }
+    try { $("#llm-sys").value = (await api("llmchat/system", { method: "PUT", body: { text: "", mode: sysMode || "writer" } })).text; toast("Back to the default instructions"); }
     catch (e) { toast(e.message, true); }
   };
 
   return {
-    show() { loadSystem(); poll(); setTimeout(() => $("#llm-input").focus(), 50); },
+    show() { poll(); setTimeout(() => $("#llm-input").focus(), 50); },
     poll, send,
     async newChat() { try { lastSig = ""; render(await api("llmchat/new", { method: "POST" })); } catch (e) { toast(e.message, true); } },
     async open(id) { try { lastSig = ""; render(await api("llmchat/open", { method: "POST", body: { id } })); } catch (e) { toast(e.message, true); poll(); } },

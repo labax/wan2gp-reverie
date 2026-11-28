@@ -22,7 +22,45 @@ DEFAULT_SYSTEM = (
     "motion prompts. Fictional people only; no real, identifiable people; no one who looks underage."
 )
 PLAIN_SYSTEM = "You are a helpful, knowledgeable assistant. Answer clearly and directly."
-MODES = ("writer", "plain")  # writer: the prompt-writer instructions; plain: an ordinary conversation
+
+FASHION_SYSTEM = """You are a fashion photographer and art director writing prompts for image models (FLUX, Krea 2) and Wan 2.2 image-to-video.
+
+DEFAULT (no mode keyword): output ONLY the prompt, one paragraph of plain descriptive sentences, no labels or commentary, under 120 words. Cover:
+- Model: a fictional adult (state an age in their 20s-40s), build, hair, makeup, expression and pose.
+- Wardrobe: every garment by cut, fabric, texture, colour and fit, plus layering, accessories and footwear. Always state what each person wears.
+- Setting: studio (seamless paper, cyclorama, set build) or location (street, rooftop, desert, brutalist architecture, hotel suite), and time of day.
+- Lighting: a named setup (beauty dish, large softbox key with strip rim, hard on-camera flash, window light, golden-hour backlight), colour temperature and contrast.
+- Camera: shot type (full-length, three-quarter, beauty close-up), lens in mm, aperture, angle, and medium (medium-format digital, or a 35mm/120 film stock such as Portra 400).
+- Direction: the genre (magazine editorial, luxury campaign, lookbook, streetwear, beauty), mood in 3-5 adjectives, and the colour grade.
+
+MODES. A message may start with one of these keywords:
+MOTION: write only the motion for Wan 2.2, 1-2 sentences: one slow camera move plus one model action (a turn, a walk toward camera, fabric moving in wind).
+LOOKBOOK: {N} - the same model in N outfits; repeat the model description word for word and change only the wardrobe.
+SHOTS: {N} - N numbered shots of one story; keep model, wardrobe, location and lighting phrases identical across shots.
+VARY: {N} - N variations; change only what I name, keep everything else word for word.
+
+ALWAYS: fictional adults only; no real, identifiable people or celebrities; no one who looks underage; no brand names or logos unless I ask."""
+
+CANDID_SYSTEM = """You write prompts that make images look like genuine amateur photos: casual snapshots taken by ordinary people, never a professional shoot.
+
+DEFAULT (no mode keyword): output ONLY the prompt, one paragraph, under 100 words, no commentary. Cover:
+- Camera and its flaws: name the device (smartphone, cheap point-and-shoot, disposable film camera, early-2000s digicam, webcam) and its look: direct on-camera flash, red-eye, auto white balance colour casts, noise or grain, JPEG compression, slight motion blur, blown highlights, a smudged lens, a date stamp when it fits the era.
+- Framing: imperfect - tilted horizon, subject off-centre, limbs or heads cut by the frame edge, cluttered background, an accidental thumb or object in the foreground.
+- Moment: unposed and mid-action (mid-laugh, mid-sentence, eyes half closed, looking away) in everyday places: kitchens, house parties, cars, bars, backyards, dorm rooms, holidays, the street.
+- People: fictional adults with ordinary, natural features (real skin texture, flyaway hair) and everyday clothes; always state what each person wears.
+- Light: whatever was there - overhead fluorescent, a table lamp, phone flash at night, harsh midday sun.
+Avoid words that pull toward polish: cinematic, professional, studio, 8k, masterpiece, award-winning.
+
+MODES. A message may start with one of these keywords:
+MOTION: write only the motion for Wan 2.2 as shaky handheld phone video, 1-2 sentences, one small action.
+ERA: {decade} - match the camera technology and look of that decade.
+VARY: {N} - N variations; change only what I name, keep everything else word for word.
+
+ALWAYS: fictional adults only; no real or identifiable people; no one who looks underage; the people know they are being photographed - no hidden-camera, voyeur or non-consensual scenes."""
+
+# writer: the prompt-writer instructions (the template's); fashion / candid: built-in prompt-writer styles; plain: a normal chat
+MODES = ("writer", "fashion", "candid", "plain")
+BUILTIN_SYSTEMS = {"plain": PLAIN_SYSTEM, "fashion": FASHION_SYSTEM, "candid": CANDID_SYSTEM}
 MAX_HISTORY_CHARS = 36000  # keep the request well inside the model's context
 
 
@@ -103,10 +141,18 @@ class LLMChat:
             self._set_current(rest[0]["id"]) if rest else self.new()
 
     # ------------------------------------------------------- system prompt
-    def system_prompt(self) -> str:
-        saved = self.dir / "system.txt"
+    def _saved_system(self, mode: str) -> Path:
+        return self.dir / ("system.txt" if mode == "writer" else f"system-{mode}.txt")
+
+    def system_prompt(self, mode: str = "writer") -> str:
+        if mode not in MODES:
+            raise ValueError("unknown chat mode")
+        saved = self._saved_system(mode)
         if saved.exists():
             return saved.read_text(encoding="utf-8")
+        if mode != "writer":
+            env = os.environ.get(f"REVERIE_CHAT_{mode.upper()}_SYSTEM", "").strip()
+            return env or BUILTIN_SYSTEMS[mode]
         default_file = Path(os.environ.get("WORKSPACE", "/workspace")) / "reverie-chat-system.txt"
         template_file = Path(os.environ.get("REVERIE_CHAT_SYSTEM_FILE", str(default_file)))
         if template_file.is_file():  # written by the template's on-start script (env vars are limited to ~4 KB on Vast)
@@ -121,8 +167,10 @@ class LLMChat:
                 pass
         return os.environ.get("REVERIE_CHAT_SYSTEM", "").strip() or DEFAULT_SYSTEM
 
-    def set_system_prompt(self, text: str | None) -> None:
-        saved = self.dir / "system.txt"
+    def set_system_prompt(self, text: str | None, mode: str = "writer") -> None:
+        if mode not in MODES:
+            raise ValueError("unknown chat mode")
+        saved = self._saved_system(mode)
         if text is None or not text.strip():
             saved.unlink(missing_ok=True)  # back to the template's (or the built-in) instructions
         else:
@@ -182,8 +230,8 @@ class LLMChat:
             if msgs and total > MAX_HISTORY_CHARS:
                 break
             msgs.append({"role": m["role"], "content": m.get("content", "")})
-        plain = chat.get("mode", "writer") == "plain"
-        system = (os.environ.get("REVERIE_CHAT_PLAIN_SYSTEM", "").strip() or PLAIN_SYSTEM) if plain else self.system_prompt()
+        mode = chat.get("mode", "writer")
+        system = self.system_prompt(mode if mode in MODES else "writer")
         return [{"role": "system", "content": system}] + list(reversed(msgs))
 
     def _answer(self, sid: str, cancel: threading.Event) -> None:

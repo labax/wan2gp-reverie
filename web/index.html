@@ -222,8 +222,10 @@
         <button class="btn danger hidden" id="llm-del" type="button" title="Delete this chat">Delete</button>
       </div>
       <div class="chips hidden" id="llm-modes" title="Prompt writer follows the instructions below; Plain chat is an ordinary conversation">
-        <button type="button" class="chip" data-mode="writer">Prompt writer</button>
-        <button type="button" class="chip" data-mode="plain">Plain chat</button>
+        <button type="button" class="chip" data-mode="writer" title="Your prompt-writer instructions">Prompt writer</button>
+        <button type="button" class="chip" data-mode="fashion" title="Fashion photography prompts: editorial, campaign, lookbook">Fashion</button>
+        <button type="button" class="chip" data-mode="candid" title="Amateur / candid snapshots: phone, flash, imperfect framing">Amateur / candid</button>
+        <button type="button" class="chip" data-mode="plain" title="An ordinary conversation, no prompt-writing instructions">Plain chat</button>
       </div>
       <div id="chat-status" class="hint"></div>
       <button class="btn danger hidden" id="chat-stop" type="button">Stop</button>
@@ -240,13 +242,13 @@
       <p class="hint">Quick asks go into the chat box: finish the sentence there and press Enter.</p>
 
       <details id="llm-sys-wrap" class="hidden">
-        <summary class="lbl">Instructions for the model</summary>
+        <summary class="lbl" id="llm-sys-title">Instructions for the model</summary>
         <textarea id="llm-sys" rows="10"></textarea>
         <div class="row2">
           <button class="btn" id="llm-sys-save" type="button">Save</button>
-          <button class="btn" id="llm-sys-reset" type="button" title="Back to the template's instructions">Reset</button>
+          <button class="btn" id="llm-sys-reset" type="button" title="Back to the template's or built-in instructions">Reset</button>
         </div>
-        <p class="hint">Applies to every chat on this instance, from the next message.</p>
+        <p class="hint">Applies to every chat in this mode on this instance, from the next message.</p>
       </details>
 
       <span class="lbl">Last reply</span>
