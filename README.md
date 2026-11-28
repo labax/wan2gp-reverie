@@ -49,6 +49,9 @@ after a pause waits for the model to load.
 | `REVERIE_LLM_ARGS` |  | extra `llama-server` arguments |
 | `REVERIE_LLAMA_CPP_VERSION` | `b11876-mix-ec42614` | build of [unslothai/llama.cpp](https://github.com/unslothai/llama.cpp) (the one Vast's llama.cpp image uses) |
 
+The Chat tab has two modes, per conversation: **Prompt writer** (the instructions above) and **Plain chat** (an ordinary
+assistant; `REVERIE_CHAT_PLAIN_SYSTEM` overrides its one-line instructions). New chats start in the last mode used.
+
 Enhancing uses neutral rewrite instructions and no thinking, so it's quick; chat lets the model think and shows its
 thinking folded above each answer. The model reads text only: an attached result is sent as its prompt and settings.
 Setup progress is in `/var/log/reverie-llm.log`; the server's own log is `<WanGP settings>/reverie/llm-server.log`.

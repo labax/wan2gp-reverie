@@ -601,6 +601,10 @@ const LLMChat = (() => {
     $("#use-img").disabled = $("#use-vid").disabled = !reply || busy;
     const sel = $("#chat-sessions");
     if (document.activeElement !== sel) sel.replaceChildren(...st.sessions.map(x => el("option", { value: x.id, text: x.title, selected: x.current })));
+    const mode = st.mode || "writer";
+    $$("#llm-modes .chip").forEach(c => { c.classList.toggle("active", c.dataset.mode === mode); c.disabled = busy; });
+    $("#llm-sys-wrap").classList.toggle("hidden", mode !== "writer");
+    $("#llm-input").placeholder = mode === "plain" ? "Message Gemma… (Enter sends, Shift+Enter adds a line)" : "Ask for an idea or a prompt… (Enter sends, Shift+Enter adds a line)";
     return busy;
   }
 
@@ -626,6 +630,10 @@ const LLMChat = (() => {
   }
 
   $("#llm-form").onsubmit = e => { e.preventDefault(); send($("#llm-input").value); };
+  $$("#llm-modes .chip").forEach(c => c.onclick = async () => {
+    try { render(await api("llmchat/mode", { method: "POST", body: { mode: c.dataset.mode } })); toast(c.dataset.mode === "plain" ? "Plain chat: no prompt-writer instructions" : "Prompt writer mode"); }
+    catch (e) { toast(e.message, true); }
+  });
   $("#llm-input").addEventListener("keydown", e => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); send($("#llm-input").value); } });
   $("#llm-del").onclick = async () => {
     if (!confirm("Delete this chat? This can't be undone.")) return;
@@ -739,7 +747,8 @@ const Chat = (() => {
     const llm = llmMode(), st = (S.system && S.system.llm) || {};
     $("#llm-chat").classList.toggle("hidden", !llm);
     $("#chat-frame-wrap").classList.toggle("hidden", llm);
-    $("#llm-sys-wrap").classList.toggle("hidden", !llm);
+    if (!llm) $("#llm-sys-wrap").classList.add("hidden");  // in LLM mode, render() shows it for the prompt-writer mode
+    $("#llm-modes").classList.toggle("hidden", !llm);
     $("#llm-del").classList.toggle("hidden", !llm);
     $$(".quick .btn").forEach(b => { b.dataset.label ??= b.textContent; b.textContent = llm && b.dataset.labelLlm ? b.dataset.labelLlm : b.dataset.label; });
     return { llm, st };

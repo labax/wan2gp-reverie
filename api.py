@@ -89,6 +89,10 @@ class SystemPromptIn(BaseModel):
     text: str = Field("", max_length=60000)  # empty: back to the template's instructions
 
 
+class ChatModeIn(BaseModel):
+    mode: str = Field(pattern="^(writer|plain)$")
+
+
 class ChatIn(BaseModel):
     text: str = Field(min_length=1, max_length=20000)
     attach: list[Ref] = []
@@ -212,6 +216,11 @@ def create_app(service: ReverieService) -> FastAPI:
     @app.delete("/api/llmchat/{sid}")
     def llmchat_delete(sid: str):
         _llm_call(service.llm_chat.delete, sid)
+        return service.llm_chat.state()
+
+    @app.post("/api/llmchat/mode")
+    def llmchat_mode(body: ChatModeIn):
+        _llm_call(service.llm_chat.set_mode, body.mode)
         return service.llm_chat.state()
 
     @app.get("/api/llmchat/system")

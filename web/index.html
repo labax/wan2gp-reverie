@@ -221,6 +221,10 @@
         <button class="btn" id="chat-new" type="button">New chat</button>
         <button class="btn danger hidden" id="llm-del" type="button" title="Delete this chat">Delete</button>
       </div>
+      <div class="chips hidden" id="llm-modes" title="Prompt writer follows the instructions below; Plain chat is an ordinary conversation">
+        <button type="button" class="chip" data-mode="writer">Prompt writer</button>
+        <button type="button" class="chip" data-mode="plain">Plain chat</button>
+      </div>
       <div id="chat-status" class="hint"></div>
       <button class="btn danger hidden" id="chat-stop" type="button">Stop</button>
 

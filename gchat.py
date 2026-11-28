@@ -21,6 +21,8 @@ DEFAULT_SYSTEM = (
     "nouns, subject, setting, lighting, camera and mood for images; one camera move and the subject's action for "
     "motion prompts. Fictional people only; no real, identifiable people; no one who looks underage."
 )
+PLAIN_SYSTEM = "You are a helpful, knowledgeable assistant. Answer clearly and directly."
+MODES = ("writer", "plain")  # writer: the prompt-writer instructions; plain: an ordinary conversation
 MAX_HISTORY_CHARS = 36000  # keep the request well inside the model's context
 
 
@@ -60,9 +62,25 @@ class LLMChat:
                 continue
         return out
 
+    def default_mode(self) -> str:
+        f = self.dir / "mode.txt"
+        mode = f.read_text().strip() if f.exists() else "writer"
+        return mode if mode in MODES else "writer"
+
+    def set_mode(self, mode: str) -> None:
+        """Mode of the current chat, from its next message; new chats start in the last mode chosen."""
+        if mode not in MODES:
+            raise ValueError("unknown chat mode")
+        if self.busy():
+            raise RuntimeError("Wait for the reply, or press Stop, before switching modes.")
+        chat = self._load(self.current)
+        chat["mode"] = mode
+        self._save(chat)
+        (self.dir / "mode.txt").write_text(mode)
+
     def new(self) -> str:
         sid = uuid.uuid4().hex[:10]
-        self._save({"id": sid, "title": "", "created": time.time(), "messages": []})
+        self._save({"id": sid, "title": "", "created": time.time(), "messages": [], "mode": self.default_mode()})
         self._set_current(sid)
         return sid
 
@@ -117,6 +135,7 @@ class LLMChat:
     def state(self) -> dict:
         chat = self._load(self.current)
         return {"id": self.current, "title": chat.get("title") or "New chat", "messages": chat["messages"],
+                "mode": chat.get("mode", "writer"),
                 "sessions": self.sessions(), "live": dict(self.live)}
 
     def _attachment_text(self, ref: dict) -> str:
@@ -163,7 +182,9 @@ class LLMChat:
             if msgs and total > MAX_HISTORY_CHARS:
                 break
             msgs.append({"role": m["role"], "content": m.get("content", "")})
-        return [{"role": "system", "content": self.system_prompt()}] + list(reversed(msgs))
+        plain = chat.get("mode", "writer") == "plain"
+        system = (os.environ.get("REVERIE_CHAT_PLAIN_SYSTEM", "").strip() or PLAIN_SYSTEM) if plain else self.system_prompt()
+        return [{"role": "system", "content": system}] + list(reversed(msgs))
 
     def _answer(self, sid: str, cancel: threading.Event) -> None:
         from .llm import Cancelled
