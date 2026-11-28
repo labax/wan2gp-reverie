@@ -12,7 +12,7 @@ import threading
 import time
 from dataclasses import asdict, dataclass
 from pathlib import Path
-from urllib.parse import parse_qs, unquote, urlparse
+from urllib.parse import parse_qs, unquote, urlparse, quote
 
 import httpx
 
@@ -53,7 +53,7 @@ def resolve_url(url: str) -> str:
         path = p.path.replace("/blob/", "/resolve/", 1)
         if "/resolve/" not in path:
             raise ValueError("link to a file on Hugging Face (open the file, then copy its link), not to the whole repository")
-        return f"https://huggingface.co{path}"
+        return f"https://huggingface.co{quote(unquote(path), safe='/')}"  # file names may contain spaces, commas, '+'...
     if _is_civitai(host):
         site = "civitai.red" if host.endswith("civitai.red") else "civitai.com"  # .red hosts the mature models
         if p.path.startswith("/api/download/models/"):
