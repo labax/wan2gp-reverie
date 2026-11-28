@@ -330,13 +330,13 @@ const Civ = (() => {
   const fmt = n => n >= 1e6 ? `${(n / 1e6).toFixed(1)}M` : n >= 1e3 ? `${(n / 1e3).toFixed(1)}k` : String(n || 0);
   ["civ-mature", "civ-blur"].forEach(id => { const v = store.get(id, true); $(`#${id}`).checked = v; $(`#${id}`).onchange = e => { store.set(id, e.target.checked); if (id === "civ-mature") search(); else $$(".civ-thumb").forEach(t => t.classList.toggle("blur", e.target.checked && Number(t.dataset.level) >= 4)); }; });
 
-  function thumb(pv) {
-    const box = el("div", { class: "civ-thumb", "data-level": pv ? pv.nsfw_level : 0 });
+  function thumb(pv, page) {
+    const box = el("a", { class: "civ-thumb", "data-level": pv ? pv.nsfw_level : 0, href: page || "#", target: "_blank", rel: "noopener", title: "Open on Civitai" });
     if (pv) {
       box.append(pv.video ? el("video", { src: pv.url, muted: true, loop: true, autoplay: true, playsinline: true }) : el("img", { src: pv.url, loading: "lazy", alt: "" }));
       if ($("#civ-blur").checked && pv.nsfw_level >= 4) {
         box.classList.add("blur");
-        box.append(el("button", { type: "button", class: "btn reveal", text: "Show", onclick: e => { e.stopPropagation(); box.classList.remove("blur"); e.target.remove(); } }));
+        box.append(el("button", { type: "button", class: "btn reveal", text: "Show", onclick: e => { e.preventDefault(); e.stopPropagation(); box.classList.remove("blur"); e.target.remove(); } }));
       }
     }
     return box;
@@ -344,7 +344,7 @@ const Civ = (() => {
 
   function card(m) {
     let v = m.versions[0];
-    let t = thumb(m.preview), shown = m.preview && m.preview.url;
+    let t = thumb(m.preview, m.page), shown = m.preview && m.preview.url;
     const words = el("div", { class: "words" });
     const size = el("span");
     const act = el("button", { type: "button", class: "btn go" });
@@ -355,7 +355,7 @@ const Civ = (() => {
       size.textContent = `${v.base} · ${v.size_mb} MB${v.early_access ? " · early access" : ""}`;
       act.textContent = v.installed ? "Use" : "Download & use";
       act.disabled = false;
-      if (v.preview && v.preview.url !== shown) { const nt = thumb(v.preview); t.replaceWith(nt); t = nt; shown = v.preview.url; }
+      if (v.preview && v.preview.url !== shown) { const nt = thumb(v.preview, m.page); t.replaceWith(nt); t = nt; shown = v.preview.url; }
     }
     act.onclick = () => use(m, v, act);
     triggers.onclick = () => insertTriggers(v.trained_words);
@@ -363,10 +363,10 @@ const Civ = (() => {
       ...m.versions.map(x => el("option", { text: `${x.name} (${x.base})` }))) : null;
     const node = el("div", { class: "civ-card" }, t,
       el("div", { class: "civ-body" },
-        el("h4", { text: m.name }),
+        el("h4", {}, el("a", { href: m.page, target: "_blank", rel: "noopener", text: m.name, title: "Open on Civitai" })),
         el("div", { class: "meta", text: `by ${m.creator || "?"} · ↓ ${fmt(m.downloads)} · ♥ ${fmt(m.likes)}${m.nsfw ? " · mature" : ""}` }),
         sel, el("div", { class: "meta" }, size), words,
-        el("div", { class: "acts" }, act, triggers, el("a", { href: m.page, target: "_blank", rel: "noopener", text: "Civitai ↗" }))));
+        el("div", { class: "acts" }, act, triggers, el("a", { class: "btn", href: m.page, target: "_blank", rel: "noopener", text: "View on Civitai ↗" }))));
     showVersion();
     return node;
   }
