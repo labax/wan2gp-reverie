@@ -259,7 +259,7 @@ class ReverieService:
                 if e.get("link") and self.custom_id(e["name"]) == model_id:
                     if any(u["id"] == model_id for u in self.user_models):
                         return e
-                    entry = self.add_custom(e["name"], e["base"], e["link"])
+                    entry = self.add_custom(e["name"], e["base"], e["link"], settings=e.get("settings"))
                     with self._models_lock:  # keep the suggestion's description and tags on the user's entry
                         entry.update(tags=["custom", *e.get("tags", [])], note=e.get("note", entry["note"]))
                         self._save_models()
@@ -314,7 +314,7 @@ class ReverieService:
                             "two_files": bool(r.get("URLs2"))})
         return sorted(out, key=lambda b: (b["kind"], b["family"], b["name"]))
 
-    def add_custom(self, name: str, base_id: str, url: str, url2: str = "", te_url: str = "") -> dict:
+    def add_custom(self, name: str, base_id: str, url: str, url2: str = "", te_url: str = "", settings: dict | None = None) -> dict:
         """A model from a Hugging Face / Civitai checkpoint: Reverie downloads it into WanGP's checkpoints folder,
         then writes a WanGP finetune definition that plugs it into the chosen base model."""
         base = self.model_def(base_id)
@@ -328,7 +328,7 @@ class ReverieService:
         links = {role: link for role, link in (("URLs", url), ("URLs2", url2), ("text_encoder_URLs", te_url)) if link}
         entry = {"id": model_id, "kind": kind, "name": name, "custom": True, "pending": True, "base": base_id,
                  "source_url": url, "links": links, "tags": ["custom"], "note": f"Your model, on {base.get('name', base_id)}.",
-                 "files": {}, "downloads": [f"{model_id}:{role}" for role in links]}
+                 "files": {}, "downloads": [f"{model_id}:{role}" for role in links], "settings": dict(settings or {})}
         with self._models_lock:
             self.user_models.append(entry)
             self._save_models()
@@ -363,6 +363,7 @@ class ReverieService:
                 pass
             for k in ("model_type", "settings_version", "prompt_enhancer"):
                 settings.pop(k, None)
+            settings.update(e.get("settings") or {})  # a suggestion's own defaults (steps, guidance...)
             base = self.model_def(base_id) or {}
             model = {"name": e["name"], "architecture": base.get("architecture") or base_id,
                      "description": f"Added in Reverie from {e['source_url']}",

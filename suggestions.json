@@ -151,6 +151,33 @@
         "fast"
       ],
       "note": "By blackfish95: a dark-realism merge built on Krea 2 Turbo (Civitai lists it as Krea 2). Runs on Krea 2 Turbo (8 steps); latest version (FP8, 12.5 GB)."
+    },
+    {
+      "name": "Real Seduction Krea 2",
+      "link": "https://civitai.red/models/3047747/real-seduction-krea-2?modelVersionId=3465358",
+      "base": "krea2_turbo",
+      "tags": [
+        "civitai",
+        "uncensored",
+        "realistic",
+        "fast"
+      ],
+      "note": "Real Seduction Krea 2 V1 (version 3465358): an explicit, photoreal Krea 2 fine-tune focused on skin, lighting and diverse body types. On Krea 2 Turbo; the author recommends CFG 1 and 8-12 steps. FP8, 12.5 GB."
+    },
+    {
+      "name": "Realistic Photography Uncensored",
+      "link": "https://civitai.red/models/3014611/realistic-photography-uncensored?modelVersionId=3465752",
+      "base": "krea2_turbo",
+      "settings": {
+        "num_inference_steps": 20
+      },
+      "tags": [
+        "civitai",
+        "uncensored",
+        "realistic",
+        "experimental"
+      ],
+      "note": "realistic photography UNCENSORED, version 3465752: a turbo-distilled Krea 2 RAW the author still calls a test. On Krea 2 Turbo with 20 steps by default; the author suggests 15-30 steps at CFG 1-1.5 (8-10 can blur). FP8, 12.5 GB."
     }
   ],
   "video": [
