@@ -301,6 +301,15 @@ def create_app(service: ReverieService) -> FastAPI:
         except ValueError as e:
             raise HTTPException(400, str(e)) from None
 
+    @app.get("/api/civitai/loras")
+    def civitai_loras(model_id: str, q: str = "", sort: str = "downloads", mature: bool = True, cursor: str | None = None):
+        try:
+            return service.civitai_loras(model_id, q[:200], sort, mature, cursor)
+        except ValueError as e:
+            raise HTTPException(400, str(e)) from e
+        except Exception as e:  # noqa: BLE001
+            raise HTTPException(502, str(e) or "Civitai search failed") from e
+
     @app.get("/api/loras/downloads")
     def lora_downloads():
         return service.lora_downloads()

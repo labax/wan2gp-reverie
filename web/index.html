@@ -80,6 +80,7 @@
             <span class="lbl">LoRAs</span>
             <div id="lora-list"></div>
             <button type="button" class="ghost small" id="lora-add">+ Add LoRA</button>
+            <button type="button" class="ghost small civ-browse" data-p="img">🔍 Browse Civitai</button>
           </div>
         </details>
 
@@ -131,6 +132,12 @@
             <label>Steps <input type="number" id="vid-steps" min="1" max="80" placeholder="auto"></label>
             <label>CFG <input type="number" id="vid-cfg" step="0.1" min="0" max="20" placeholder="auto"></label>
             <label>Seed <input type="number" id="vid-seed" placeholder="random"></label>
+          </div>
+          <div id="vid-lora-wrap">
+            <span class="lbl">LoRAs</span>
+            <div id="vid-lora-list"></div>
+            <button type="button" class="ghost small" id="vid-lora-add">+ Add LoRA</button>
+            <button type="button" class="ghost small civ-browse" data-p="vid">🔍 Browse Civitai</button>
           </div>
         </details>
 
@@ -272,6 +279,32 @@
 </main>
 
 <div id="lightbox" class="lightbox hidden"><div class="lb-inner" id="lb-inner"></div></div>
+<dialog id="civ-dialog" class="civ-dialog">
+  <div class="civ-head">
+    <div>
+      <h3 id="civ-title">LoRAs on Civitai</h3>
+      <p class="hint" id="civ-sub"></p>
+    </div>
+    <button type="button" class="btn" id="civ-close" title="Close">×</button>
+  </div>
+  <form id="civ-form" class="civ-controls">
+    <input id="civ-q" type="search" placeholder="Search LoRAs (style, character, concept…)" autocomplete="off">
+    <select id="civ-sort">
+      <option value="downloads">Most downloaded</option>
+      <option value="rating">Highest rated</option>
+      <option value="newest">Newest</option>
+    </select>
+    <label class="check"><input type="checkbox" id="civ-mature" checked> Include mature (civitai.red)</label>
+    <label class="check"><input type="checkbox" id="civ-blur" checked> Blur mature previews</label>
+    <button class="btn go" type="submit">Search</button>
+  </form>
+  <div id="civ-results" class="civ-grid"></div>
+  <div class="civ-foot">
+    <span class="hint" id="civ-status"></span>
+    <button type="button" class="btn hidden" id="civ-more">Load more</button>
+  </div>
+</dialog>
+
 <div id="toast" class="toast hidden"></div>
 <script src="app.js"></script>
 </body>

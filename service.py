@@ -426,6 +426,15 @@ class ReverieService:
         d = self.downloads.start(did, url, folder)
         return {"download": d.public(), "folder": str(folder)}
 
+    def civitai_loras(self, model_id: str, query: str = "", sort: str = "downloads", mature: bool = True,
+                      cursor: str | None = None) -> dict:
+        from . import civitai
+        md = self.model_def(model_id)
+        if md is None:
+            raise ValueError(f"WanGP doesn't know the model {model_id!r}")
+        return civitai.search(model_id, md, query=query, sort=sort, mature=mature, cursor=cursor,
+                              installed=self.loras(model_id))
+
     def lora_downloads(self) -> list[dict]:
         return [d.public() for k, d in self.downloads.items.items() if k.startswith("lora:")]
 

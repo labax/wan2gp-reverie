@@ -184,6 +184,8 @@ function onVideoModel() {
   $("#vid-cfg").disabled = !gk;
   $("#vid-cfg").placeholder = gk ? `auto (${d[gk] ?? "?"})` : "n/a (distilled)";
   $("#vid-steps").placeholder = `auto (${d.num_inference_steps ?? "?"})`;
+  $("#vid-lora-wrap").classList.toggle("hidden", (m.capabilities || {}).loras === false);
+  loadLoras(m.id);
 }
 $("#img-model").onchange = onImageModel;
 $("#vid-model").onchange = onVideoModel;
@@ -300,18 +302,147 @@ async function loadLoras(modelId) {
   if (S.loras[modelId]) return;
   try { S.loras[modelId] = await api(`loras?model_id=${encodeURIComponent(modelId)}`); } catch { S.loras[modelId] = []; }
 }
-$("#lora-add").onclick = () => {
-  const names = S.loras[$("#img-model").value] || [];
+// p = "img" (image step) or "vid" (animate step)
+const LORA_LIST = { img: "#lora-list", vid: "#vid-lora-list" };
+const MODEL_SEL = { img: "#img-model", vid: "#vid-model" };
+function addLoraRow(p, name = "", strength = 1) {
+  const names = S.loras[$(MODEL_SEL[p]).value] || [];
+  if (name && $$(`${LORA_LIST[p]} .lora-row`).some(r => $$("input", r)[0].value.trim() === name)) return;
   const row = el("div", { class: "lora-row" },
-    el("input", { list: "lora-names", placeholder: "LoRA file name or https:// URL" }),
-    el("input", { type: "number", step: "0.05", value: "1", min: "-2", max: "3", title: "strength" }),
+    el("input", { list: `lora-names-${p}`, placeholder: "LoRA file name or https:// URL", value: name }),
+    el("input", { type: "number", step: "0.05", value: String(strength), min: "-2", max: "3", title: "strength" }),
     el("button", { type: "button", class: "btn", text: "×", onclick: () => row.remove() }));
-  let dl = $("#lora-names");
-  if (!dl) { dl = el("datalist", { id: "lora-names" }); document.body.append(dl); }
+  let dl = $(`#lora-names-${p}`);
+  if (!dl) { dl = el("datalist", { id: `lora-names-${p}` }); document.body.append(dl); }
   dl.replaceChildren(...names.map(n => el("option", { value: n })));
-  $("#lora-list").append(row);
-};
-const loraRows = () => $$("#lora-list .lora-row").map(r => ({ name: $$("input", r)[0].value.trim(), strength: Number($$("input", r)[1].value) })).filter(l => l.name);
+  $(LORA_LIST[p]).append(row);
+}
+$("#lora-add").onclick = () => addLoraRow("img");
+$("#vid-lora-add").onclick = async () => { await loadLoras($("#vid-model").value); addLoraRow("vid"); };
+const loraRows = (p = "img") => $$(`${LORA_LIST[p]} .lora-row`).map(r => ({ name: $$("input", r)[0].value.trim(), strength: Number($$("input", r)[1].value) })).filter(l => l.name);
+
+// ------------------------------------------------------ Civitai LoRA browser
+// Search Civitai (civitai.red includes mature models) for LoRAs published for the selected model's base, download
+// one into that model's LoRA folder, and add it to the form.
+const Civ = (() => {
+  let p = "img", modelId = "", cursor = null, busy = false;
+  const dlg = $("#civ-dialog");
+  const fmt = n => n >= 1e6 ? `${(n / 1e6).toFixed(1)}M` : n >= 1e3 ? `${(n / 1e3).toFixed(1)}k` : String(n || 0);
+  ["civ-mature", "civ-blur"].forEach(id => { const v = store.get(id, true); $(`#${id}`).checked = v; $(`#${id}`).onchange = e => { store.set(id, e.target.checked); if (id === "civ-mature") search(); else $$(".civ-thumb").forEach(t => t.classList.toggle("blur", e.target.checked && Number(t.dataset.level) >= 4)); }; });
+
+  function thumb(pv) {
+    const box = el("div", { class: "civ-thumb", "data-level": pv ? pv.nsfw_level : 0 });
+    if (pv) {
+      box.append(pv.video ? el("video", { src: pv.url, muted: true, loop: true, autoplay: true, playsinline: true }) : el("img", { src: pv.url, loading: "lazy", alt: "" }));
+      if ($("#civ-blur").checked && pv.nsfw_level >= 4) {
+        box.classList.add("blur");
+        box.append(el("button", { type: "button", class: "btn reveal", text: "Show", onclick: e => { e.stopPropagation(); box.classList.remove("blur"); e.target.remove(); } }));
+      }
+    }
+    return box;
+  }
+
+  function card(m) {
+    let v = m.versions[0];
+    let t = thumb(m.preview), shown = m.preview && m.preview.url;
+    const words = el("div", { class: "words" });
+    const size = el("span");
+    const act = el("button", { type: "button", class: "btn go" });
+    const triggers = el("button", { type: "button", class: "btn", text: "Insert trigger words" });
+    function showVersion() {
+      words.textContent = v.trained_words.length ? `Trigger words: ${v.trained_words.join(", ")}` : "No trigger words";
+      triggers.classList.toggle("hidden", !v.trained_words.length);
+      size.textContent = `${v.base} · ${v.size_mb} MB${v.early_access ? " · early access" : ""}`;
+      act.textContent = v.installed ? "Use" : "Download & use";
+      act.disabled = false;
+      if (v.preview && v.preview.url !== shown) { const nt = thumb(v.preview); t.replaceWith(nt); t = nt; shown = v.preview.url; }
+    }
+    act.onclick = () => use(m, v, act);
+    triggers.onclick = () => insertTriggers(v.trained_words);
+    const sel = m.versions.length > 1 ? el("select", { onchange: e => { v = m.versions[e.target.selectedIndex]; showVersion(); } },
+      ...m.versions.map(x => el("option", { text: `${x.name} (${x.base})` }))) : null;
+    const node = el("div", { class: "civ-card" }, t,
+      el("div", { class: "civ-body" },
+        el("h4", { text: m.name }),
+        el("div", { class: "meta", text: `by ${m.creator || "?"} · ↓ ${fmt(m.downloads)} · ♥ ${fmt(m.likes)}${m.nsfw ? " · mature" : ""}` }),
+        sel, el("div", { class: "meta" }, size), words,
+        el("div", { class: "acts" }, act, triggers, el("a", { href: m.page, target: "_blank", rel: "noopener", text: "Civitai ↗" }))));
+    showVersion();
+    return node;
+  }
+
+  function insertTriggers(list) {
+    const box = $(p === "img" ? "#img-prompt" : "#vid-prompt");
+    const missing = list.filter(w => !box.value.toLowerCase().includes(w.toLowerCase()));
+    if (!missing.length) return toast("Trigger words are already in the prompt");
+    box.value = (missing.join(", ") + (box.value.trim() ? ", " + box.value.trim() : "")).trim();
+    toast("Trigger words added to the prompt");
+  }
+
+  async function use(m, v, btn) {
+    if (v.installed) { addLoraRow(p, v.file); toast(`${m.name} added to the LoRAs`); return; }
+    btn.disabled = true; btn.textContent = "Starting…";
+    try {
+      const r = await api("loras", { method: "POST", body: { url: v.download, model_id: modelId } });
+      const id = r.download.id;
+      for (;;) {
+        await new Promise(res => setTimeout(res, 1500));
+        const d = (await api("loras/downloads")).find(x => x.id === id);
+        if (!d) continue;
+        if (d.status === "done") {
+          v.installed = true; S.loras = {}; await loadLoras(modelId);
+          addLoraRow(p, d.name || v.file); btn.textContent = "Use"; btn.disabled = false;
+          toast(`${m.name} downloaded and added to the LoRAs${v.trained_words.length ? " (see its trigger words)" : ""}`);
+          return;
+        }
+        if (d.status === "error" || d.status === "cancelled") throw new Error(d.error || "Download failed");
+        btn.textContent = d.total ? `${Math.round(100 * d.downloaded / d.total)}%` : "Downloading…";
+      }
+    } catch (e) { btn.disabled = false; btn.textContent = "Download & use"; toast(shortErr(e.message), true); }
+  }
+
+  async function search(more = false) {
+    if (busy || !modelId) return;
+    busy = true;
+    if (!more) { cursor = null; $("#civ-results").replaceChildren(); }
+    $("#civ-status").textContent = "Searching Civitai…"; $("#civ-more").classList.add("hidden");
+    try {
+      const q = new URLSearchParams({ model_id: modelId, q: $("#civ-q").value, sort: $("#civ-sort").value, mature: $("#civ-mature").checked });
+      if (more && cursor) q.set("cursor", cursor);
+      const r = await api(`civitai/loras?${q}`);
+      $("#civ-sub").textContent = r.bases.length ? `${r.site} · LoRAs published for ${r.bases.join(" or ")}` : (r.note || "");
+      $("#civ-results").append(...r.items.map(card));
+      if (!$("#civ-results").children.length) $("#civ-results").append(el("div", { class: "civ-empty", text: r.note || "No LoRAs found. Try other words." }));
+      cursor = r.next;
+      $("#civ-more").classList.toggle("hidden", !cursor);
+      $("#civ-status").textContent = `${$$("#civ-results .civ-card").length} shown`;
+    } catch (e) { $("#civ-status").textContent = ""; toast(shortErr(e.message), true); }
+    finally { busy = false; }
+  }
+
+  $("#civ-form").onsubmit = e => { e.preventDefault(); search(); };
+  $("#civ-sort").onchange = () => search();
+  $("#civ-more").onclick = () => search(true);
+  $("#civ-close").onclick = () => dlg.close();
+  dlg.addEventListener("click", e => { if (e.target === dlg) dlg.close(); });
+
+  return {
+    async open(which) {
+      p = which;
+      const m = modelById($(MODEL_SEL[p]).value);
+      if (!m) return toast("Pick a model first", true);
+      if (m.capabilities && m.capabilities.loras === false) return toast(`${m.name} doesn't take LoRAs`, true);
+      const reset = modelId !== m.id;
+      modelId = m.id;
+      $("#civ-title").textContent = `LoRAs for ${m.name}`;
+      await loadLoras(modelId);
+      dlg.showModal();
+      if (reset || !$("#civ-results").children.length) search();
+      $("#civ-q").focus();
+    },
+  };
+})();
+$$(".civ-browse").forEach(b => b.onclick = () => Civ.open(b.dataset.p));
 
 // ---------------------------------------------------------- image inputs
 function wireDrop(zone, input, onFile) {
@@ -354,7 +485,7 @@ $("#image-form").onsubmit = async e => {
   const body = {
     model_id: m.id, prompt: $("#img-prompt").value.trim(), negative: c.negative ? $("#img-neg").value : "",
     aspect: S.aspect, count: Number($("#img-count").value), steps: num("#img-steps"), cfg: num("#img-cfg"), seed: num("#img-seed"),
-    reference: c.reference && S.reference ? S.reference : null, loras: c.loras ? loraRows() : [],
+    reference: c.reference && S.reference ? S.reference : null, loras: c.loras ? loraRows("img") : [],
     enhance: $("#img-enhance").checked,
   };
   $("#img-go").disabled = true;
@@ -371,7 +502,7 @@ $("#video-form").onsubmit = async e => {
   const body = {
     model_id: m.id, source: S.source, prompt: $("#vid-prompt").value.trim(), negative: $("#vid-neg").value,
     seconds: Number($("#vid-seconds").value), tier: S.tier, steps: num("#vid-steps"), cfg: num("#vid-cfg"), seed: num("#vid-seed"),
-    enhance: $("#vid-enhance").checked,
+    enhance: $("#vid-enhance").checked, loras: (m.capabilities || {}).loras === false ? [] : loraRows("vid"),
   };
   $("#vid-go").disabled = true;
   try { await api("generate/video", { method: "POST", body }); await refreshJobs(); }

@@ -24,6 +24,12 @@ WanGP, uses WanGP's queue, models and memory management, and is served behind Wa
     WanGP finetune definition, so it appears in WanGP too. Wan 2.2 14B bases take an optional second (low-noise)
     file, and any base can take a replacement text encoder.
   * **Add a LoRA**: downloads into the chosen model's WanGP LoRA folder.
+* **Browse Civitai LoRAs** (Create → Advanced → *🔍 Browse Civitai*, in both the image and the animate step): searches
+  Civitai for LoRAs published for the selected model's base (a Krea 2 Turbo fine-tune also gets Krea 2 LoRAs, a
+  Klein 4B gets Klein 4B and 4B-base LoRAs, Wan 2.2 I2V gets Wan Video 2.2 I2V-A14B LoRAs, …). *Include mature* searches
+  civitai.red (everything), otherwise civitai.com (safe only); mature previews are blurred until you click *Show*.
+  Sort by downloads, rating or newest, pick a version, then *Download & use*: the LoRA goes into the model's LoRA
+  folder and onto the form. *Insert trigger words* puts its trigger words in the prompt. Uses `CIVITAI_TOKEN`.
   * **Any other WanGP model by id**.
   * **Remove**: models added from a link can delete their files too; built-in WanGP models are freed in
     WanGP's **Models Manager** (Alt+M).
